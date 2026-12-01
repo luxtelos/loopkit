@@ -1,5 +1,5 @@
 {
-  "$comment": "LoopKit hook wiring. Every command hook is fail-open except the ones meant to block: require_contracts (gate), block_dangerous (on Bash AND on MCP tools: it reads the command an MCP tool would run, so a shell line typed through a terminal-style MCP tool meets the same rules), block_mcp_merge_approve (merge-, auto-merge- and approve-shaped MCP tool names and parameters, on the code-review surface, refused unless the exact name is pinned safe), require_commit_lock, protect_governance, protect_tests, require_recall (gate), require_ask_context (the ask gate, on Stop and on chat-post MCP tools; passive until .loopkit/ask-rules.txt exists), and the Stop gate. Exit 2 blocks; anything else allows. count_approvals never decides a permission \u2014 exit 0 with no output is the normal prompt. offload_rewrite returns updatedInput for a Bash command matching .loopkit/offload-patterns.txt; it never decides a permission and is passive without that file.",
+  "$comment": "LoopKit hook wiring. Every command hook is fail-open except the ones meant to block: require_contracts (gate), block_dangerous (on Bash AND on MCP tools: it reads the command an MCP tool would run, so a shell line typed through a terminal-style MCP tool meets the same rules), block_mcp_merge_approve (merge-, auto-merge- and approve-shaped MCP tool names and parameters, on the code-review surface, refused unless the exact name is pinned safe), require_commit_lock, protect_governance, protect_tests, require_recall (gate), require_ask_context (the ask gate, on Stop and on chat-post MCP tools; passive until .loopkit/ask-rules.txt exists), require_cause_proof (a named cause carries Proof: or Guess:; passive until .loopkit/cause-words.txt exists), no_repeat_tail (an open question is asked once per silence; same opt-in as the ask gate), and the Stop gate. Exit 2 blocks; anything else allows. count_approvals never decides a permission \u2014 exit 0 with no output is the normal prompt. offload_rewrite returns updatedInput for a Bash command matching .loopkit/offload-patterns.txt; it never decides a permission and is passive without that file.",
   "hooks": {
     "SessionStart": [
       {
@@ -109,6 +109,10 @@
           {
             "type": "command",
             "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/require_ask_context.py\" tool"
+          },
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/require_cause_proof.py\" tool"
           }
         ]
       }
@@ -179,6 +183,14 @@
           {
             "type": "command",
             "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/require_ask_context.py\""
+          },
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/require_cause_proof.py\""
+          },
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/no_repeat_tail.py\""
           },
           {
             "type": "command",
