@@ -88,6 +88,13 @@ p = run(w, transcript(w, ("prompt", "x"),
         ("text", "The export failed because the token had expired.\n")))
 check("'failed because' is a cause claim too", p.returncode, 2)
 
+p = run(w, transcript(w, ("prompt", "x"),
+        ("text", "Pedro wrote \"the root cause is the pooler\" in Slack; I have NOT verified it yet.\n")))
+check("a QUOTED cause claim is a mention, not a claim (review R1)", p.returncode, 0)
+p = run(w, transcript(w, ("prompt", "x"),
+        ("text", CLAIM + "This fix is bulletproof: it holds.\n")))
+check("'bulletproof:' does not satisfy the Proof label", p.returncode, 2)
+
 print("\nconfig and kill switch:")
 w = world(opt_in=("cause-words.txt",))
 (w["root"] / ".loopkit" / "cause-words.txt").write_text("(?i)\\bwent down due to\\b\n")

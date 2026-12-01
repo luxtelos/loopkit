@@ -36,10 +36,17 @@ from pathlib import Path
 
 HOOK_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(HOOK_DIR))
-# One definition of "the final text" and "a chat-post tool", shared with the
-# ask gate on purpose: two parsers drift, and a message that one gate reads
-# and the other misses is a hole, not a feature.
-from require_ask_context import SLACK_TOOL, TEXT_FIELDS, final_assistant_text  # noqa: E402
+# One definition of "the final text", "a chat-post tool" and "sanitized
+# text", shared with the ask gate on purpose: two parsers drift, and a
+# message that one gate reads and the other misses is a hole, not a feature.
+# If the sibling cannot import, the gate allows (crash = ALLOW), the same
+# contract as every other exit from this file.
+try:
+    from require_ask_context import (  # noqa: E402
+        SLACK_TOOL, TEXT_FIELDS, final_assistant_text, sanitize,
+    )
+except Exception:
+    sys.exit(0)
 
 GATE_NAME = "cause-proof"
 RULES_FILE = "cause-words.txt"
@@ -52,7 +59,10 @@ DEFAULT_CAUSE_PATTERNS = [
     r"(?i)\bthe reason (is|was)\b",
 ]
 
-LABELS = ("proof:", "guess:")
+# At a word start: "bulletproof:" is not a Proof: label (first review of the
+# sibling gate taught the substring lesson; the second review of THIS hook
+# reproduced it here).
+LABEL_RE = re.compile(r"(?i)(?<![a-z0-9])(proof|guess)\s*:")
 
 
 def _read_list(path: Path) -> list[str]:
@@ -82,13 +92,17 @@ def cause_hit(text: str, patterns: list[str]) -> str:
 
 
 def decide(text: str, patterns: list[str]) -> str:
-    """'' = pass; otherwise the offending snippet."""
+    """'' = pass; otherwise the offending snippet.
+
+    The claim is hunted in SANITIZED text (the ask gate's sanitize: code,
+    block quotes and quoted spans dropped), so quoting someone's "the cause
+    is X" is a mention, not a claim. The label is read in the RAW text, at
+    a word start, so "bulletproof:" satisfies nothing."""
     if not text.strip():
         return ""
-    low = text.lower()
-    if any(lbl in low for lbl in LABELS):
+    if LABEL_RE.search(text):
         return ""
-    return cause_hit(text, patterns)
+    return cause_hit(sanitize(text), patterns)
 
 
 def _marker(payload: dict) -> Path:
@@ -141,6 +155,10 @@ def main() -> int:
     except (OSError, ValueError):
         n = 0
     if payload.get("stop_hook_active") and n >= 2:
+        try:
+            marker.write_text("0")  # re-arm: the NEXT bad claim gets its two shows
+        except OSError:
+            pass
         return 0
     try:
         marker.write_text(str(n + 1))

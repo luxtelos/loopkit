@@ -32,6 +32,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -44,7 +45,9 @@ def parse_rows(text: str) -> list[dict]:
         s = ln.strip()
         if not s.startswith("|"):
             continue
-        cells = [c.strip() for c in s.strip("|").split("|")]
+        # Split on UNESCAPED pipes only: an ask quoting "a \| b" is one cell.
+        cells = [c.replace("\\|", "|").strip()
+                 for c in re.split(r"(?<!\\)\|", s.strip("|"))]
         if not cells or set("".join(cells)) <= set("-: "):
             continue  # the separator row
         if cells[0].lower() in ("opened", "date"):
@@ -95,7 +98,9 @@ def main() -> int:
     print(f"OWNER ASKS: {counts['open']} open, {counts['doing']} doing"
           f" (done {counts['done']}, dropped {counts['dropped']})")
     if args.summary:
-        return 0
+        # Short output, honest exit: a summary that says 0 while rows are
+        # broken is the "clean while unreadable" class all over again.
+        return 1 if flags else 0
     for f in flags:
         print("  FLAG " + f)
     if flags:
