@@ -24,8 +24,10 @@ It also prints the local `state/triage.md` counts, which no GitHub query can
 see. A status answer that covers only GitHub is how forty unclassified findings
 stayed invisible while the loop reported itself busy.
 
-Always exits 0. Read the table, not the exit code — a scan that failed closed
-would block a tick over a network blip. Read-only: nothing here changes state.
+Exits 0 on a complete read, and 2 when PRs or issues could not be read — the
+first line then says SCAN FAILED TO READ and the trailer says INCOMPLETE. A
+"could not read" rendered mid-report at exit 0 was read as "no change" for a
+week; the exit code now tells the truth the table cannot. Read-only: nothing here changes state.
 
 usage:
     python3 loop-scan.py
