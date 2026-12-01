@@ -22,12 +22,16 @@
 
 # --- active defaults (laid down by /loopkit:init; delete or disable by name) ---
 #
+# The keyword may sit ANYWHERE in the name: after it, only _ or the end may
+# follow-on letters/digits are refused ((?![A-Za-z0-9]), not \b — the review
+# of this file proved \b lets $AWS_SECRET_ACCESS_KEY and $SECRET_KEY_BASE
+# through, because _ is a word character).
 # Printing a secret-named variable puts the VALUE into the transcript and the
 # tick logs, which is the same burn as pasting it: two webhook secrets printed
 # that way cost a rotation in the retrospective week this ships from. Test
 # presence instead: [ -n "$MY_TOKEN" ] && echo set
 #name print-secret-var
-(?:\A|[;&|]\s*|\n\s*)(?:(?:echo|printf)\b[^\n;&|]*\$\{?[A-Za-z0-9_]*(?:SECRET|TOKEN|PASSWD|PASSWORD|API_?KEY|PRIVATE_KEY|CREDENTIAL|PAT)\b|printenv\s+[A-Za-z0-9_]*(?:SECRET|TOKEN|PASSWD|PASSWORD|API_?KEY|PRIVATE_KEY|CREDENTIAL|PAT)\b)
+(?:\A|[;&|]\s*|\n\s*)(?:(?:echo|printf)\b[^\n;&|]*\$\{?[A-Za-z0-9_]*(?:SECRET|TOKEN|PASSWD|PASSWORD|API_?KEY|PRIVATE_KEY|CREDENTIAL|PAT)(?![A-Za-z0-9])|printenv\s+[A-Za-z0-9_]*(?:SECRET|TOKEN|PASSWD|PASSWORD|API_?KEY|PRIVATE_KEY|CREDENTIAL|PAT)(?![A-Za-z0-9]))
 #
 # A bare environment dump prints every secret the process holds.
 #name env-dump
