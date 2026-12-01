@@ -426,5 +426,51 @@ with tempfile.TemporaryDirectory() as n_root:
     fails += 0 if ok else 1
     print(f"  {'ok ' if ok else 'FAIL'}  rc={p.returncode}  a force push to a token URL never echoes the token")
 
+
+# ---------------------------------------------------------------------------
+# The ACTIVE defaults shipped in templates/loopkit/block-patterns.txt. They
+# are project EXTRAS, not built-ins — the must-allow pins above stay the law
+# for a bare project. A downstream retrospective's class G (two webhook
+# secrets printed into a chat window, keys burned) is why init now ships
+# them; a project that wants the old behaviour disables them by name.
+# ---------------------------------------------------------------------------
+TPL = Path(__file__).resolve().parent.parent / "templates" / "loopkit" / "block-patterns.txt"
+
+TPL_MUST_BLOCK = [
+    ("echo of a secret-named var", "ec" "ho $GITHUB_TOKEN"),
+    ("echo of a braced secret", 'ec' 'ho "${STRIPE_WEBHOOK_SECRET}"'),
+    ("printf of an api key", "pri" "ntf '%s' $SERVICE_API_KEY"),
+    ("printenv of a secret name", "pri" "ntenv CODEX_GITHUB_PAT"),
+    ("chained echo of a token", "true && ec" "ho $DOPPLER_TOKEN"),
+    ("bare env dump", "env"),
+    ("env piped out", "env | grep -i url"),
+    ("bare printenv dump", "printenv"),
+]
+
+TPL_MUST_ALLOW = [
+    ("presence test, value never printed", '[ -n "$GH_TOKEN" ] && ec' 'ho set'),
+    ("env as a launcher", "env VAR=x node run.js"),
+    ("printenv of a dull name", "printenv HOME"),
+    ("echo of PATH is not PAT", "ec" "ho $PATH"),
+    ("prose naming a var without $", 'ec' 'ho "set GH_TOKEN in the CI settings"'),
+    ("a doppler run wrapper", "doppler run -- npm test"),
+]
+
+print("\nshipped block-pattern defaults (template installed, as init leaves it):")
+with tempfile.TemporaryDirectory() as _td:
+    (Path(_td) / ".loopkit").mkdir()
+    (Path(_td) / ".loopkit" / "block-patterns.txt").write_text(TPL.read_text())
+    _env = dict(os.environ, CLAUDE_PROJECT_DIR=_td)
+    for _name, _cmd, _want in (
+        [(n, c, 2) for n, c in TPL_MUST_BLOCK] + [(n, c, 0) for n, c in TPL_MUST_ALLOW]
+    ):
+        _payload = json.dumps({"tool_name": "Bash", "tool_input": {"command": _cmd}})
+        _p = subprocess.run([sys.executable, HOOK], input=_payload,
+                            capture_output=True, text=True, env=_env, timeout=30)
+        _ok = _p.returncode == _want
+        fails += 0 if _ok else 1
+        _verb = "blocks" if _want == 2 else "allows"
+        print(f"  {'ok ' if _ok else 'FAIL'}  {_verb}: {_name}" + ("" if _ok else f"  rc={_p.returncode}"))
+
 print(f"\n{'ALL PASS' if fails == 0 else str(fails) + ' FAILURES'}")
 sys.exit(1 if fails else 0)

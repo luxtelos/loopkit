@@ -19,3 +19,16 @@
 # infrastructure teardown
 #name no-terraform-destroy
 # (?:\A|[;&|]\s*|\n\s*)terraform\s+destroy\b
+
+# --- active defaults (laid down by /loopkit:init; delete or disable by name) ---
+#
+# Printing a secret-named variable puts the VALUE into the transcript and the
+# tick logs, which is the same burn as pasting it: two webhook secrets printed
+# that way cost a rotation in the retrospective week this ships from. Test
+# presence instead: [ -n "$MY_TOKEN" ] && echo set
+#name print-secret-var
+(?:\A|[;&|]\s*|\n\s*)(?:(?:echo|printf)\b[^\n;&|]*\$\{?[A-Za-z0-9_]*(?:SECRET|TOKEN|PASSWD|PASSWORD|API_?KEY|PRIVATE_KEY|CREDENTIAL|PAT)\b|printenv\s+[A-Za-z0-9_]*(?:SECRET|TOKEN|PASSWD|PASSWORD|API_?KEY|PRIVATE_KEY|CREDENTIAL|PAT)\b)
+#
+# A bare environment dump prints every secret the process holds.
+#name env-dump
+(?:\A|[;&|]\s*|\n\s*)(?:env|printenv)\s*(?:\Z|[;&|>])

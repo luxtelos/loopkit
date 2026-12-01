@@ -25,6 +25,13 @@
   with the whole context and the cost of both options — never into a PR.
 - Every owner correction lands as a durable artifact (rule, hook pattern,
   script, runbook, memory) in the same session. Signs, not chats.
+- A general, durable file (a template, schema, runbook, answer key) carries
+  no real person, firm or client name — no PII, nothing client-identifiable.
+  Made-up names only, said to be made up; the real mapping lives in a dated
+  `state/` or incident note. (Owner ruling, 2026-12-02.)
+- A checker that cannot read its source reports FAILURE — first line says so,
+  exit code non-zero — never "clean". A non-zero or unknown exit is never a
+  pass, and "green" means "nothing reported failure", not "everything ran".
 - Read `FILES.md`, `TOOLS.md` and `COMMANDS.md` before any work; a gate blocks
   work tools until you do.
 - When compacting, preserve five sections in this order: Session Intent,
