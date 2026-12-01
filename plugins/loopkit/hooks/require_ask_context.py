@@ -63,15 +63,45 @@ RULES_FILE = "ask-rules.txt"
 GATE_NAME = "ask-gate"
 CHECK_NAMES = ("ask-context", "ask-precedent", "ask-lookup", "ask-fresh-pr")
 
-# A line that puts a decision to the owner. Anchored to phrasing, not to the
-# mere presence of "?" — prose asks rhetorical questions all day.
+# A line that puts a decision to the owner. Anchored to phrasing AND to an
+# OPEN question: the line must end at its "?" — "Is it merged? Yes - by
+# Pedro" answers itself and is a report, not an ask. The first independent
+# review of this hook rejected it for blocking exactly such statements
+# (an "(a) ... (b)" enumeration with no question anywhere, a quoted copy of
+# the owner's own question, a self-answered one), so: text is sanitized
+# first (code fences, inline code, block quotes and quoted spans dropped),
+# the "(a)/(b)" shape counts only next to an open question line, and
+# "waiting on you" alone is no trigger at all ("nothing waiting on you" is
+# its commonest use).
 QUESTION_PATTERNS = [
     r"(?im)^[^\n?]*\b(shall|should|do you|can you|could you|would you|may i"
-    r"|approve|confirm|which|your call|ok to|go[- ]ahead)\b[^\n]*\?",
-    r"(?is)\(a\)[^\n]{0,200}\(b\)",
-    r"(?i)\b(waiting on you|need(s)? your (yes|word|approval|decision)"
-    r"|yes or no)\b",
+    r"|approve|confirm|which|your call|ok to|go[- ]ahead)\b[^\n?]*\?\s*$",
+    r"(?i)\b(need(s)? your (yes|word|approval|decision)|yes or no)\b",
 ]
+
+# "(a) ... (b)" is an ask only in question company (see decide()).
+AB_PATTERN = re.compile(r"(?is)\(a\)[^\n]{0,200}\(b\)")
+
+_FENCE = re.compile(r"```.*?```", re.S)
+_INLINE_CODE = re.compile(r"`[^`\n]{1,200}`")
+_BLOCKQUOTE = re.compile(r"(?m)^\s*>.*$")
+_QUOTED = re.compile(r"\"[^\"\n]{1,200}\"|'[^'\n]{1,200}'")
+
+
+def sanitize(text: str) -> str:
+    """Drop the spans that merely MENTION a question: fenced and inline code,
+    block quotes, and quoted strings. A quoted copy of the owner's own words
+    ("you asked 'did you redeploy?'") must never read as a fresh ask."""
+    text = _FENCE.sub(" ", text)
+    text = _INLINE_CODE.sub(" ", text)
+    text = _BLOCKQUOTE.sub(" ", text)
+    return _QUOTED.sub(" ", text)
+
+
+def open_question_lines(text: str) -> list[str]:
+    """Lines that END at their question mark — questions left open."""
+    return [ln.strip() for ln in text.splitlines()
+            if ln.strip().endswith("?")]
 
 # An ask the agent could have answered with one read call.
 LOOKUP_PATTERNS = [
@@ -222,10 +252,17 @@ def decide(text: str, rules: dict, disabled: set[str], turn: dict,
     """The list of failures. Empty list = the ask may pass."""
     if GATE_NAME in disabled or not text.strip():
         return []
-    # A lookup ("did you ...?") is a question by nature, whether or not it
-    # matches the decision-phrasing patterns — the first run of these cases
-    # let "Did you redeploy ...?" straight through.
-    if not (_search_any(rules["question"], text) or _search_any(rules["lookup"], text)):
+    san = sanitize(text)
+    open_q = open_question_lines(san)
+    # A lookup ("did you ...?") is a question only while it stands OPEN — a
+    # line that answers itself ("Is it merged? Yes - by Pedro") is a report.
+    lookup_open = any(_search_any(rules["lookup"], ln) for ln in open_q)
+    is_question = (
+        _search_any(rules["question"], san)
+        or (bool(open_q) and AB_PATTERN.search(san))
+        or lookup_open
+    )
+    if not is_question:
         return []
     low = text.lower()
     fails: list[str] = []
@@ -254,7 +291,7 @@ def decide(text: str, rules: dict, disabled: set[str], turn: dict,
                 " recall-shaped tool call ran this turn. Run the search, then ask."
             )
 
-    if "ask-lookup" not in disabled and _search_any(rules["lookup"], text):
+    if "ask-lookup" not in disabled and lookup_open:
         if "checked myself:" not in low:
             fails.append(
                 'ask-lookup: this ask is a lookup. Check it yourself first, then either'
@@ -262,7 +299,7 @@ def decide(text: str, rules: dict, disabled: set[str], turn: dict,
             )
 
     if "ask-fresh-pr" not in disabled:
-        stale = [n for n in dict.fromkeys(PR_NUMBER.findall(text))
+        stale = [n for n in dict.fromkeys(PR_NUMBER.findall(san))
                  if not pr_evidence(turn, n)]
         if stale:
             fails.append(
@@ -349,6 +386,10 @@ def main() -> int:
         return 0
     n = _blocks(marker)
     if payload.get("stop_hook_active") and n >= 2:
+        try:
+            marker.write_text("0")  # re-arm: the NEXT bad ask gets its two shows
+        except OSError:
+            pass
         return 0  # shown twice already; standing aside beats a pinned session
     try:
         marker.write_text(str(n + 1))

@@ -133,12 +133,28 @@ p, _ = run(ASK + "And who merges #4321?\n",
            disabled=("ask-fresh-pr",))
 check("one check can be dropped by name", p.returncode, 0)
 
+print("\nthe first review's three families stay allowed (REJECT of d8d15d9):")
+p, _ = run("Split the module into (a) the parser and (b) the renderer.\n"
+           "Tests green, nothing waiting on you.\n")
+check("an (a)/(b) enumeration with no question is a statement", p.returncode, 0)
+p, _ = run("Done. Earlier you asked 'did you redeploy the service?' - yes, I\n"
+           "redeployed at 11:02; the deploy log confirms it.\n")
+check("answering the owner's quoted lookup is a report", p.returncode, 0)
+p, _ = run("Verified the branch. Is it merged? Yes - merged by Pedro at 10:02,\n"
+           "nothing left to do.\n")
+check("a self-answered question is a report", p.returncode, 0)
+p, _ = run("Decide between:\n(a) keep the parser\n(b) split it\nWhich do you want?\n")
+check("an (a)/(b) beside an OPEN question still blocks", p.returncode, 2)
+
 print("\nanti-loop (same session, stop_hook_active):")
 world = None
 for i, want in enumerate((2, 2, 0)):
     p, world = run("Shall I merge the release now?",
                    payload_extra={"stop_hook_active": True}, keep=world)
     check(f"consecutive block {i + 1} exits {want}", p.returncode, want)
+p, world = run("Shall I merge the release now?",
+               payload_extra={"stop_hook_active": True}, keep=world)
+check("after standing aside the counter is re-armed (blocks again)", p.returncode, 2)
 p, world = run(ASK, keep=world)
 check("a fixed ask passes and resets the counter", p.returncode, 0)
 p, world = run("Shall I merge the release now?",
