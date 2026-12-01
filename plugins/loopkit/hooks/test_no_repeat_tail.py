@@ -92,6 +92,22 @@ tp6 = transcript(w, ("prompt", "tick"), ("prompt", "answered"),
                  ("text", "Shall I start the deploy checklist?\n"))
 check("a new question is allowed", run(w, tp6).returncode, 0)
 
+print("\nmentions and digits (second review R2, R3):")
+w2 = world(opt_in=("ask-rules.txt",))
+tpm = transcript(w2, ("prompt", "x"),
+                 ("text", "The parked ask:\n> Who merges the release PR?\nStill parked.\n"))
+check("a block-quoted mention is not remembered", run(w2, tpm).returncode, 0)
+tpg = transcript(w2, ("prompt", "x"), ("refire", "go"), ("text", Q))
+check("the later GENUINE first ask is not a repeat", run(w2, tpg).returncode, 0)
+w3 = world(opt_in=("ask-rules.txt",))
+run(w3, transcript(w3, ("prompt", "x"), ("text", "Shall I close ticket #3674?\n")))
+tpd = transcript(w3, ("prompt", "x"), ("refire", "go"),
+                 ("text", "Shall I close ticket #9999?\n"))
+check("different ticket numbers are different questions", run(w3, tpd).returncode, 0)
+tpd2 = transcript(w3, ("prompt", "x"), ("refire", "go"),
+                  ("text", "Shall I close ticket #3674?\n"))
+check("the SAME number repeated still blocks", run(w3, tpd2).returncode, 2)
+
 print("\nkill switch and anti-loop:")
 w = world(opt_in=("ask-rules.txt",), disabled=("no-repeat",))
 tp = transcript(w, ("prompt", "x"), ("text", Q))

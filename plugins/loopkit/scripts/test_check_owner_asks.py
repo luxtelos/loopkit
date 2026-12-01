@@ -56,5 +56,18 @@ check("a malformed row flags", p.returncode, 1)
 p = run(HEADER + "| 12-01 | being built now | doing |  |\n")
 check("doing needs no wake_when (someone is on it)", p.returncode, 0)
 
+print("\nescaped pipes and summary honesty (second review):")
+p = run(HEADER + "| 12-01 | quote a \\| in the ask | open | PR 70 merged |\n")
+check("an escaped pipe inside a cell is one cell", p.returncode, 0)
+p = run(HEADER + "| 12-01 | broken row | open |  |\n")
+check("flags exit 1", p.returncode, 1)
+import subprocess as _sp
+td2 = tempfile.mkdtemp(prefix="ownerasks-s-")
+(Path(td2) / "state").mkdir()
+(Path(td2) / "state" / "owner-asks.md").write_text(HEADER + "| 12-01 | broken row | open |  |\n")
+_env = dict(os.environ); _env["CLAUDE_PROJECT_DIR"] = td2
+p = _sp.run([sys.executable, SCRIPT, "--summary"], capture_output=True, text=True, env=_env, timeout=30)
+check("--summary is short but still exits 1 on flags", p.returncode, 1)
+
 print("\n" + ("ALL PASS" if fails == 0 else f"{fails} FAILURE(S)"))
 sys.exit(1 if fails else 0)

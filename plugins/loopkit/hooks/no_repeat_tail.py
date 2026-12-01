@@ -34,7 +34,11 @@ from pathlib import Path
 
 HOOK_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(HOOK_DIR))
-from require_ask_context import final_assistant_text  # noqa: E402  (one parser, not two)
+# One parser, not two; and if the sibling cannot import, allow (crash = ALLOW).
+try:
+    from require_ask_context import final_assistant_text, sanitize  # noqa: E402
+except Exception:
+    sys.exit(0)
 
 GATE_NAME = "no-repeat"
 OPT_IN = "ask-rules.txt"
@@ -54,12 +58,19 @@ def project_root() -> Path:
 
 
 def question_lines(text: str) -> list[str]:
-    return [ln.strip() for ln in text.splitlines() if ln.strip().endswith("?")]
+    """Open question lines, in SANITIZED text: a question quoted back, shown
+    in code or cited as a block quote is a mention — it is neither asked nor
+    remembered. (The second review found the mention was REMEMBERED, so the
+    later genuine first ask read as a repeat.)"""
+    return [ln.strip() for ln in sanitize(text).splitlines()
+            if ln.strip().endswith("?")]
 
 
 def normalise(line: str) -> str:
-    """Case, punctuation, digits and spacing do not make a question new."""
-    squashed = re.sub(r"[^a-z ]+", " ", line.lower())
+    """Case, punctuation and spacing do not make a question new — but DIGITS
+    DO: "close #3674?" and "close #9999?" are different questions. (Decided
+    after the second review reproduced the collision.)"""
+    squashed = re.sub(r"[^a-z0-9 ]+", " ", line.lower())
     squashed = re.sub(r"\s+", " ", squashed).strip()
     return hashlib.sha256(squashed.encode()).hexdigest()[:16]
 
@@ -151,6 +162,10 @@ def main() -> int:
     except (OSError, ValueError):
         n = 0
     if payload.get("stop_hook_active") and n >= 2:
+        try:
+            blocks_file.write_text("0")  # re-arm for the next repeat
+        except OSError:
+            pass
         return 0
     try:
         blocks_file.write_text(str(n + 1))
