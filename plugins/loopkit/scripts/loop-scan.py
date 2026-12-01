@@ -204,6 +204,26 @@ def mergeable_now(rows: list) -> list[int]:
     ]
 
 
+def scan_failure_banner(unreadable: list[str]) -> str:
+    """First line of the whole report when a source could not be read.
+
+    The exit code alone is not enough: tick logs quote the first line, and a
+    reader who meets "PRS: could not read" halfway down has already been shown
+    a header that looks like a normal scan. And the exit code matters as much
+    as the words: a downstream retrospective found ticks recording
+    "[scan exit 0] ... PRS: could not read" at least seven times in one day,
+    each read as "no change". A checker that cannot read its source must fail.
+    """
+    if not unreadable:
+        return ""
+    names = ", ".join(unreadable)
+    return (
+        f"SCAN FAILED TO READ: {names} (auth or network). Exit 2.\n"
+        "Nothing below is complete. 'Could not read' is NOT 'none open' -\n"
+        "never read this scan as all clear."
+    )
+
+
 def render_prs(rows: list | None) -> None:
     if rows is None:
         print("PRS: could not read (auth or network).")
@@ -322,14 +342,32 @@ def main() -> int:
     header = f"SCAN: {repo}"
     if terms:
         header += f"   scope={args.scope}"
-    print(header + "\n")
 
+    # Fetch BEFORE printing anything: when a source cannot be read, the very
+    # first line of the report must say so, and the scan must exit non-zero.
     prs = gh_json([
         "gh", "pr", "list", "--repo", repo, "--state", "open",
         "--limit", str(args.limit),
         "--json", "number,title,isDraft,mergeable,reviewDecision,"
                   "statusCheckRollup,headRefName,baseRefName,labels",
     ])
+    issues_raw: list | None = None
+    if not args.prs_only:
+        issues_raw = gh_json([
+            "gh", "issue", "list", "--repo", repo, "--state", "open",
+            "--limit", str(args.limit), "--label", label,
+            "--json", "number,title,labels,updatedAt",
+        ])
+
+    unreadable = []
+    if prs is None:
+        unreadable.append("PRs")
+    if not args.prs_only and issues_raw is None:
+        unreadable.append(f"issues ({label})")
+    banner = scan_failure_banner(unreadable)
+    if banner:
+        print(banner + "\n")
+    print(header + "\n")
     weak_prs: list[dict] = []
     if prs is not None and terms:
         total = len(prs)
@@ -353,11 +391,7 @@ def main() -> int:
 
     if not args.prs_only:
         print()
-        issues = gh_json([
-            "gh", "issue", "list", "--repo", repo, "--state", "open",
-            "--limit", str(args.limit), "--label", label,
-            "--json", "number,title,labels,updatedAt",
-        ])
+        issues = issues_raw
         weak_issues: list[dict] = []
         if issues is not None and terms:
             ranked_i = [(scope_rank(i, terms), i) for i in issues]
@@ -372,6 +406,10 @@ def main() -> int:
         print()
         render_local_backlog(root)
 
+    if unreadable:
+        print("\nSCAN: INCOMPLETE — could not read: " + ", ".join(unreadable)
+              + ". Read-only, nothing changed.")
+        return 2
     print("\nSCAN: done — read-only, nothing changed.")
     return 0
 
