@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+### Added
+
+- **The ask gate: `require_ask_context.py`.** A downstream 7-day
+  retrospective counted 91 coordinator mistakes; the largest families were
+  questions to the owner that should never have been questions — already
+  ruled, already done, answerable by one read call, or sent with bare ticket
+  numbers and no context. Every guard watched tool calls; none watched the
+  message. This hook watches the message: on Stop (the final text) and on
+  chat-post MCP tools. When the text asks the owner to decide, it must say
+  what the thing is, why now, what yes and no will do, carry a
+  `Precedent searched:` line (backed by a real recall call when
+  `.loopkit/memory.json` is configured), carry `Checked myself:` when the ask
+  is a lookup, and have read any PR it names this turn. Passive until
+  `.loopkit/ask-rules.txt` exists (laid down by `/loopkit:init`); each check
+  has its own kill-switch name in `block-disabled.txt`, `ask-gate` kills all;
+  a Stop block stands aside after two consecutive refusals. Cases in
+  `test_require_ask_context.py`.
+
 ### Fixed (tests only — #66, after #62; nothing under `plugins/loopkit/` changes)
 
 - **`tests/selftest.sh` is green again after #62.** #62 made the stop gate

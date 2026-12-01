@@ -1,0 +1,12 @@
+# .loopkit/ask-rules.txt — turns on require_ask_context.py (the ask gate).
+#
+# The gate is passive until this file exists. Delete the file (or add
+# `ask-gate` to block-disabled.txt) to turn it off; add a single check's name
+# (ask-context, ask-precedent, ask-lookup, ask-fresh-pr) there to drop one
+# check. Built-in patterns live in the hook; lines here only ADD to them:
+#
+#   question: <regex>   also counts as a question to the owner
+#   lookup: <regex>     also counts as a lookup the agent must run itself
+#
+# Keep additions anchored and narrow — the gate judges every turn-ending
+# message, and a greedy pattern here is a hundred blocked turns a day.
