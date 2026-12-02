@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+## 0.2.6 — 2026-12-02
+
+The message-side release. Every guard before this one watched tool calls;
+none watched the message an agent sends its owner. A downstream 7-day
+retrospective (91 logged mistakes) found the largest mistake families all
+left through that door, so 0.2.6 puts gates on it: the ask gate, cause-proof,
+no-repeat and the owner-asks ledger (#69, #70); a scan that cannot read now
+fails loudly (#68); and two standing rules plus secret-print block patterns
+ship with init (#71). Each PR passed an independent adversarial review, three
+of them only after a REJECT and a fix. New gates are passive until init lays
+their opt-in file down, and each has a kill-switch name.
+
 ### Fixed
 
 - **`loop-scan.py` no longer fails silently green.** When GitHub PRs or
