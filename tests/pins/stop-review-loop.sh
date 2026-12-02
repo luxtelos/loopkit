@@ -32,6 +32,8 @@ export TMPDIR="$SCR/tmp"; mkdir -p "$TMPDIR"
 unset CLAUDE_PROJECT_DIR LOOP_STOP_REVIEW_CMD LOOP_CODE_GLOBS LOOPKIT_EVIDENCE_MAX_AGE \
       LOOP_STOP_REVIEW_JUDGE LOOPKIT_STOP_REVIEW_NESTED LOOPKIT_STOP_REVIEW_FAULT \
       CLAUDE_CODE_SESSION_ID   # the real session's id must never leak into a case
+. "$(dirname "${BASH_SOURCE[0]}")/../lib/scrub-gate-env.sh" || { echo "FAIL cannot source tests/lib/scrub-gate-env.sh"; exit 2; }
+scrub_gate_env
 
 # THE JUDGE IS A STUB. The default judge is `claude -p`; no case here may call a
 # real model. The stub records its argv, its environment and the prompt it was
