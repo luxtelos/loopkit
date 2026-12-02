@@ -122,7 +122,7 @@ def normalize(text: str, scripts: Path, project: Path) -> str:
 
 
 def evidence_fixture(state: Path, row: dict) -> list[str]:
-    """The evidence gate (0.2.5, docs/adr/0008) refuses spec-draft, spec-ready
+    """The evidence gate (0.2.8, docs/adr/0008) refuses spec-draft, spec-ready
     and pr-open without an assessment. These rows are fixtures, so each gated
     one gets a minimal passing assessment beside the queue, rather than an
     override: an override must name a human approver (owner, 2026-10-16), and

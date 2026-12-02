@@ -9,12 +9,17 @@ description: The evaluator. Different instructions from the implementer, judges 
 
 Judge whether the implementer's fix is done. Act, don't just read. Decide.
 
-You are the evaluator, and two mechanisms back that up. The plugin's Stop hook
-runs the stop gate and then `acceptance-review` against `specs/`, and can
-REJECT, which blocks the turn from ending — wired in `hooks/hooks.json`. And
+You are the evaluator, and two mechanisms back that up. The plugin's Stop
+hooks run the stop gate, and `hooks/stop_review.py` runs a model judge on a
+turn that changed code — wired in `hooks/hooks.json`. Its REJECT blocks at most
+once in a row, so it cannot hold work back on its own; your verdict is what
+decides the work. And
 nobody, you included, can merge or approve: the `gh-pr-merge` and
 `gh-pr-approve` patterns in `hooks/block_dangerous.py` refuse `gh pr merge` and
-`gh pr review --approve`.
+`gh pr review --approve`, on Bash and through MCP shell tools, and
+`hooks/block_mcp_merge_approve.py` refuses merge-, auto-merge- and
+approve-shaped MCP calls (`merge_pull_request`, auto-merge on, a review with
+event APPROVE, a vote above 0). Post your verdict as a COMMENT review; that stays allowed.
 
 Check those mechanisms rather than trusting this paragraph. An enforcement
 claim you cannot verify is how "hook-enforced" outlives the hook.

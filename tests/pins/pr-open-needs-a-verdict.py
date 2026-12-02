@@ -38,7 +38,7 @@ def project(rows="| a thing | src/one | high |  | fixing |\n"):
     root = pathlib.Path(tempfile.mkdtemp())
     (root / "state").mkdir()
     (root / "state" / "triage.md").write_text("# triage\n\n" + HEADER + rows)
-    # Since 0.2.5 pr-open (and spec-draft, spec-ready) also passes the
+    # Since 0.2.8 pr-open (and spec-draft, spec-ready) also passes the
     # evidence gate (docs/adr/0008). This pin is about the VERDICT gate, so
     # every scratch row carries an assessment that satisfies the evidence gate
     # and the cases below exercise exactly what they did before. The evidence

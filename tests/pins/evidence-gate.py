@@ -353,7 +353,7 @@ for target in ("spec-ready", "pr-open"):
 
 # Owner ruling 2026-10-16 on Q3, "Gate them too": no grandfathering. A row that
 # was already past `new` when the gate arrived is checked at its NEXT gated
-# move like any other. The old-style assessment below is what a pre-0.2.5 row
+# move like any other. The old-style assessment below is what a pre-0.2.8 row
 # carries: the A3 sections as they were, no Sources, no Does not fit.
 OLD_STYLE = ("# Assessment\n\nRow source: src/one\n\n## Observed\n\nx\n\n## Evidence\n\ny\n\n"
              "## Control case\n\nz\n\n## Classification\n\ncode\n")

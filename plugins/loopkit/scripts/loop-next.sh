@@ -37,6 +37,10 @@ while [ $# -gt 0 ]; do
   esac
 done
 
+# Parked owner asks are re-read every tick, or they are lost (an ask once
+# sat five days as a row nothing re-read). Informational: the pick goes on.
+[ -f "$ROOT/state/owner-asks.md" ] && python3 "$HERE/check-owner-asks.py" --file "$ROOT/state/owner-asks.md"
+
 [ -f "$STATE" ] || { echo "STAGE: error — no state file at $STATE (run /loopkit:init, or morning-triage to seed it)"; exit 0; }
 
 # Parse via triage_state.py, never by hand. It splits on unescaped pipes and

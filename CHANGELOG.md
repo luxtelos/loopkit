@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.5 — 2026-10-15
+## 0.2.8 — 2026-12-02
 
 A finding moves forward only on evidence it wrote down. Owner request,
 2026-10-15. ADR 0008; the EARS spec is a draft at
@@ -78,11 +78,58 @@ contradiction — was never reconciled.
   `tests/pins/evidence-gate-prove-red.sh` (43 mutations, one per half of the
   gate, each in a scratch copy).
 
-### Also in this release
+### Fixed (landed on main after 0.2.7 — #45, #49 — and ships in this release)
 
-- **The inbox precedent gate (#58) ships in this release.** A new inbox
-  section must carry a `Precedent searched: <queries> → <result>` line,
-  checked at commit (including merge commits) and at stop. Details below.
+- **A citation pin bound a SET of lines, not the line it named.** Pass 2 of
+  `check-citations.py` matched a pin with `any(...)` across every citation of
+  that path in that document. Where a document cites a file once that is exact;
+  where it cites the file many times, the pin asserted only that SOMEWHERE in
+  the document a citation landed on a matching line — never that the sentence
+  making the claim did. Measured on this repo: rotating all 16
+  `triage_state.py` citations in `specs/blocked-waits-on-what.md` onto each
+  other's lines — every citation wrong, the cited set unchanged — still printed
+  `PASS — every citation points at what it claims`. Twelve of the fifteen pins
+  sat over a multiply-cited path, so twelve pins were non-binding. Nothing in
+  the repository was wrong and the gate was green; the tripwire was simply
+  absent, which is the defect class this project hunts hardest — a gate that
+  cannot go red.
+  The missing information was never a matching subtlety. The config knows which
+  line a claim is about (the regex) and the document knows which lines it cites,
+  but nothing recorded WHICH citation realises WHICH claim, and no set
+  arithmetic recovers it: a rotation closed over the cited set leaves every
+  set-derived fact identical. So a pin now takes an optional fifth element, an
+  ANCHOR regex matched against the citing document's own prose within
+  `ANCHOR_WINDOW` (2) lines of a citation. It selects the one citation the pin
+  is about, and that citation's line is checked exactly.
+  The two cases are distinguished rather than collapsed: a path cited once needs
+  no anchor and four-element pins keep working; an anchored pin binds one line;
+  an anchor of `"*"` asks for the old cited-somewhere meaning on purpose; and a
+  pin over a multiply-cited path with no anchor is now REFUSED, with the cited
+  line numbers in the message, rather than passed while reading as binding.
+  The twelve pins in `.loopkit/citations.json` carry anchors, and the same
+  rotation now fails ten pins, each naming the wrong line and the right one.
+  Five cases in `tests/selftest.sh` pin the tripwire; three of them pass against
+  the pre-fix script, which is the bug, and the other two are the control that
+  proves the fixture can distinguish.
+
+- **The forced stop gate could never pass on this repo.** The reviewer's
+  `LOOP_FORCE_GATE=1 bash stop_gate.sh` runs `tests/selftest.sh`, and that
+  suite runs the same gate a dozen times as a child against scratch repos. Every
+  nested run inherited the outer gate's environment — the `LOOP_FORCE_GATE=1`
+  from the command line, and `config.env`'s `LOOP_*_CMD` lines exported by the
+  gate's `set -a` — so the "unchanged tree must SKIP" assertions ran a suite
+  instead, and the nested gate went looking for `tests/selftest-report.sh`
+  inside a scratch repo. Six failures on 2026-09-18, all the harness's own
+  environment; the same tree in a clean shell had none. A gate that cannot pass
+  is the same defect as one that cannot fail. Fixed in the harness, not the
+  gate: one helper, `tests/lib/scrub-gate-env.sh`, sourced at the top of every
+  test that runs the gate as a child, scrubs exported `LOOP_*`, `GATE_BASE`,
+  `CLAUDE_PROJECT_DIR` and `CLAUDE_PLUGIN_ROOT` at entry and keeps whatever a
+  test sets afterwards. `tests/pins/nested-gate-env-hermetic.sh` runs the
+  branch-shapes pin and the suite's nested assertions under that exact
+  environment, finds every caller by grep, and is red when the scrub is
+  reverted. `stop_gate.sh` is unchanged on purpose: its export is what lets
+  `test-regressions.sh` read the config at all.
 
 ### Changed
 
@@ -96,7 +143,7 @@ contradiction — was never reconciled.
   recorder ignores the file, so `--regen <older ref>` still works.
 - `tests/selftest.sh`: the end-to-end `spec-draft` move first proves the
   refusal with no assessment, then writes one; and `docs/GETTING-STARTED.md`'s
-  citation of the suite's citation-gate line moved with it (now 372).
+  citation of the suite's citation-gate line moved with it (now 432).
 
 ### Upgrading
 
@@ -104,12 +151,281 @@ No grandfathering (owner ruling 2026-10-16: "Gate them too"). A row already
 past `new` meets the gate at its next `spec-draft`, `spec-ready` or `pr-open`
 move. Add the two sections to its assessment, or
 override with a reason and a named human approver (for example
-`--override-sources "pre-0.2.5 row, evidence not recorded" --approved-by "<you>"`).
+`--override-sources "pre-0.2.8 row, evidence not recorded" --approved-by "<you>"`).
 
-### The inbox precedent gate (#58), in detail
+## 0.2.7 — 2026-12-02
 
-Landed on main as "Unreleased — after 0.2.4" without a version bump; it ships
-with this release. Its notes, unchanged:
+The Stop review can no longer trap a session that is waiting.
+
+### Fixed
+
+- **The Stop review's model judge stays on, and blocks at most once in a row.**
+  The agent-type Stop hook asked a model to find the changed code and run
+  acceptance-review. In a real session it blocked a main session that was
+  correctly waiting on background agents more than 30 times, until Claude Code
+  overrode it ("A hook blocked the turn from ending 9 consecutive times"). It
+  never read `stop_hook_active`. Claude Code runs every Stop hook in parallel,
+  so a command hook placed in front of it could not have stopped it; it is
+  replaced by `hooks/stop_review.py`, a command hook, which runs the model
+  judge itself (owner decision, 2026-10-16: the judge stays on by default).
+  Because the hook runs the judge, the hook alone decides whether a verdict
+  can block: on the first stop a `VERDICT: REJECT` blocks once; when
+  `stop_hook_active` is true the stop is always allowed, and the judge's
+  verdict on that second firing is recorded in `state/ticks.jsonl` and in the
+  output, never enforced.
+- **Waiting on background work is an explicit pass.** Allowed when Claude
+  Code's `background_tasks` lists a task that is still running AND the
+  session's last message contains `LOOPKIT:WAITING`. Neither alone is enough:
+  a perpetual log monitor is not a reason to stop, and the word without a
+  running task is just a word. The session is judged again when it is
+  re-invoked with the results. A Claude Code that does not send
+  `background_tasks` gets no waiting pass.
+- **Only this turn's changes are judged.** `stop_review.py turn-start`, a new
+  UserPromptSubmit hook, records HEAD and a content hash of every file already
+  dirty when the turn starts (in `$TMPDIR`, keyed by session and repo root).
+  Untracked files from other work, files dirty before the turn and left
+  alone, and untracked nested worktrees are no longer graded.
+- **The main session can vouch for a no-code turn.** When there is no turn
+  record, the hook accepts `.loopkit/turn-evidence.json` only when the
+  session wrote it itself (`stop_review.py write-evidence` records
+  `$CLAUDE_CODE_SESSION_ID`, and the file's `session_id` must equal the Stop
+  input's), at the current HEAD, with a finite `written_at` no older than
+  `LOOPKIT_EVIDENCE_MAX_AGE` seconds (default 900) and at most 5 s in the
+  future, and never when it lists a code file. `NaN` and `Infinity` (which
+  Python's JSON reader accepts) are refused. With a turn record, git's
+  measurement wins over the file. Init now gitignores it. No hook writes the
+  file; the judge's file list comes from the hook's own git measurement,
+  written into its prompt.
+- **An internal error never frees a first stop.** If the hook crashes on the
+  first stop of a chain it blocks once, with the error as the reason; only
+  with `stop_hook_active` true does a crash allow. Unreadable input (not
+  JSON) still allows, because without a payload a first stop cannot be told
+  from a second.
+- **git failing is not "no code changed".** When git cannot list the turn's
+  changes (non-zero exit, a timeout past `LOOPKIT_GIT_TIMEOUT` seconds,
+  default 30, a path it cannot decode, a corrupt index, or no git on PATH),
+  the first stop blocks once with the reason and the failure goes to the
+  ticks ledger. Before, it was read as "nothing changed" and the stop passed
+  silently, with no judge. The same holds when git fails to find the
+  checkout at all: a hung git, `git rev-parse` exiting 128 (as "dubious
+  ownership" does), a corrupt `.git/HEAD`, or a broken repo nested inside a
+  healthy one (git skipped it and answered for the parent). Only a directory
+  with no `.git` at or above it, and no timeout, counts as "not a git
+  checkout". An integer `written_at` too big for a float is a refusal, not an
+  internal error.
+- **A command hook has no tools to be denied.** The old checker could never
+  pass when its own Bash or memory tools were refused.
+
+### Changed
+
+- The judge is `claude -p` with Read, Grep and Glob only
+  (`--disallowedTools Bash`), hooks switched off for that run
+  (`--settings '{"disableAllHooks": true}'`), and `LOOPKIT_STOP_REVIEW_NESTED=1`
+  so neither Stop hook runs inside it. It never runs git: the hook writes its own
+  git changed-file list into the judge's prompt and hands it
+  the turn's code files and the evidence file. Its last line must be
+  `VERDICT: PASS` or `VERDICT: REJECT <reason>`. It does not run when the
+  session is waiting, when no code changed, or when a valid evidence file
+  covers an unscoped turn.
+- `LOOP_STOP_REVIEW_CMD` swaps the judge (exit 0 = PASS; the turn's files
+  arrive in `LOOPKIT_TURN_CODE_FILES`). `LOOP_STOP_REVIEW_JUDGE=off` turns it
+  off; `LOOPKIT_JUDGE_CLAUDE` names the CLI. With no verdict (CLI missing,
+  timeout, no `VERDICT:` line, judge off) the hook blocks once with the turn's
+  files and asks for the `loopkit:reviewer` agent.
+- `hooks/stop_gate.sh` (tests, lint, typecheck, build) is unchanged except
+  that it stands down inside the judge's own session.
+
+### Pinned
+
+- `tests/pins/stop-review-loop.sh` drives the hook with real Stop payloads:
+  a second stop with `stop_hook_active`, a waiting session, a valid and a stale
+  evidence file, the scope cases, and the control (no background work, real
+  unfinished code: refused), and a run with no `bash` on PATH at all, where
+  the evidence verdicts still come out right — the old checker failed because
+  its Bash was denied, and permission allow rules did not reach it.
+  `tests/pins/stop-review-prove-red.sh` breaks each rule in a scratch copy and
+  requires the pin to fail on the case guarding it (18 mutations). The judge
+  is a stub in every case: no test calls a real model.
+
+## 0.2.6 — 2026-12-02
+
+The message-side release. Every guard before this one watched tool calls;
+none watched the message an agent sends its owner. A downstream 7-day
+retrospective (91 logged mistakes) found the largest mistake families all
+left through that door, so 0.2.6 puts gates on it: the ask gate, cause-proof,
+no-repeat and the owner-asks ledger (#69, #70); a scan that cannot read now
+fails loudly (#68); and two standing rules plus secret-print block patterns
+ship with init (#71). Each PR passed an independent adversarial review, three
+of them only after a REJECT and a fix. New gates are passive until init lays
+their opt-in file down, and each has a kill-switch name.
+
+### Fixed
+
+- **`loop-scan.py` no longer fails silently green.** When GitHub PRs or
+  issues cannot be read (auth or network), the report's FIRST line now says
+  `SCAN FAILED TO READ: …`, the trailer says `SCAN: INCOMPLETE` instead of
+  `SCAN: done`, and the exit code is 2 instead of 0. Found by a downstream
+  7-day retrospective: tick logs recorded `[scan exit 0] … PRS: could not
+  read` at least seven times in one day, and each was read as "no change".
+  A checker that cannot read its source must fail, not report quietly.
+  End-to-end pin in `test_loop_scan.py` (stub `gh` that exits 1).
+
+### Added (standing rules + shipped block-pattern defaults)
+
+- **Two standing rules in the init snippet (and this repo's own CLAUDE.md):**
+  a general, durable file carries no real person, firm or client name (made-up
+  names only; the real mapping lives in a dated state/ or incident note —
+  owner ruling 2026-12-02), and a checker that cannot read its source reports
+  failure, never "clean" (non-zero first; an unknown exit is never a pass).
+- **Two active defaults in the shipped `block-patterns.txt`:**
+  `print-secret-var` (echo/printf of a `$…SECRET/TOKEN/API_KEY/PAT…` variable,
+  and `printenv` of one — the value lands in the transcript, which is the
+  same burn as pasting it) and `env-dump` (a bare `env`/`printenv` prints
+  every secret the process holds). Deliberately EXTRAS, not built-ins: the
+  built-in suite pins `echo $VAR` idioms as must-allow for bare projects, and
+  that stays; a project that gets these from `/loopkit:init` can switch each
+  off by name. Cases ride in `test_block_dangerous.py`.
+
+### Added (with the ask gate: the message-side guards)
+
+- **`require_cause_proof.py`** — a turn-ending message or chat post that
+  names a cause ("root cause", "caused by", "failed because" ...) must carry
+  a `Proof:` line or a `Guess:` label. About 30 of the 91 retrospective
+  mistakes were a guess said as a fact and retracted later; the reader must
+  be able to tell evidence from belief. Passive until
+  `.loopkit/cause-words.txt` exists; kill switch `cause-proof`.
+- **`no_repeat_tail.py`** — a question already on the table is not asked
+  again while no human has spoken; the gate prescribes the one-line
+  "N question(s) still open" tail instead. One question once appeared in
+  about 200 messages in 14 hours of owner silence. Shares the ask gate's
+  opt-in; kill switch `no-repeat`.
+- **The owner-asks ledger** — `state/owner-asks.md` (template laid down by
+  `/loopkit:init`) holds one row per owner ask; `check-owner-asks.py` flags
+  any OPEN ask without a testable `wake_when`, and `loop-next.sh` runs it at
+  the top of every tick, so a parked ask is re-read instead of lost (one sat
+  five days as a row nothing re-read).
+
+### Added
+
+- **The ask gate: `require_ask_context.py`.** A downstream 7-day
+  retrospective counted 91 coordinator mistakes; the largest families were
+  questions to the owner that should never have been questions — already
+  ruled, already done, answerable by one read call, or sent with bare ticket
+  numbers and no context. Every guard watched tool calls; none watched the
+  message. This hook watches the message: on Stop (the final text) and on
+  chat-post MCP tools. When the text asks the owner to decide, it must say
+  what the thing is, why now, what yes and no will do, carry a
+  `Precedent searched:` line (backed by a real recall call when
+  `.loopkit/memory.json` is configured), carry `Checked myself:` when the ask
+  is a lookup, and have read any PR it names this turn. Passive until
+  `.loopkit/ask-rules.txt` exists (laid down by `/loopkit:init`); each check
+  has its own kill-switch name in `block-disabled.txt`, `ask-gate` kills all;
+  a Stop block stands aside after two consecutive refusals. Cases in
+  `test_require_ask_context.py`.
+
+### Fixed (tests only — #66, after #62; nothing under `plugins/loopkit/` changes)
+
+- **`tests/selftest.sh` is green again after #62.** #62 made the stop gate
+  gate the session's tree (the Stop payload's `cwd`, else the hook's own cwd)
+  and SKIP, exit 0, when `CLAUDE_PROJECT_DIR` names a different repo. The
+  suite's nested stop-gate cases set `CLAUDE_PROJECT_DIR` to a scratch repo but
+  ran the gate from the suite's launch directory, so the gate rightly skipped:
+  9 failures on `77203a7`, and two "expects pass" cases that passed only
+  because a SKIP also exits 0. Every nested call now runs from the scratch
+  repo, as Claude Code runs a Stop hook from the session's cwd. The gate and
+  its pin `tests/pins/stop-gate-worktree-root.sh` are unchanged in behaviour.
+- **The green stop-gate case no longer depends on the host's npx.** Once
+  those cases gated for real, "stop gate passes with green commands" failed
+  on a Linux host: the scratch repo has a baseline, so the gate runs
+  `LOOP_TEST_JSON_CMD`, whose default `npx vitest` could not start on that
+  host's node ("no JSON report produced"). The same broken vitest also made
+  "fails on red lint" fail for the wrong reason. Both cases now use a script
+  that writes an empty green report, the fixture the override section already
+  uses.
+- **A downstream project name is gone from that pin's comment.** The suite's
+  project-token guard caught it; the case is described generically.
+
+### Note (#66)
+
+- #62 changed `plugins/loopkit/hooks/stop_gate.sh` without a version bump, so
+  its gate change reaches consumers only with the next bump (0.2.5).
+
+## 0.2.5 — 2026-10-07
+
+Merge and approve are refused through MCP tools too — what that covers, and
+what it does not, is stated below rather than rounded up.
+
+### Fixed
+
+- **`block_dangerous.py` now runs on MCP tools that execute shell commands.**
+  It was wired to the `Bash` matcher only, so `gh pr merge 1` typed through a
+  terminal-style MCP tool (`run_in_terminal {command}`, `start_process
+  {command}`, `interact_with_process {input}`, `execute_command`) met no hook
+  (independent review FAIL of this PR's first head). The matcher is now
+  `Bash|mcp__.*`, and `commands_from_payload` decides what the call would run:
+  a SHELL-CAPABLE tool — a pinned name (`SHELL_TOOL_NAMES`: run_in_terminal,
+  start_process, interact_with_process, execute_command, ...), a shell-only
+  word (terminal, shell, bash, ssh, tmux), or a run-verb with a command-object
+  (execute_command, run_script, spawn_process) — has every string in its input
+  checked; `execute` alone does not count, so a workflow runner's
+  `execute_workflow` chat input is not read as shell lines. Any other MCP tool
+  has the strings under command-like keys checked (`COMMAND_KEY_TOKENS`:
+  command, cmd, script, shell, commandLine, argv, ...) down to depth 64; an
+  argv list is checked joined, a list of commands one by one. Each line goes
+  through the same secret, pattern and push checks a Bash command does — one
+  code path, no second copy of the rules. Prose in a non-shell tool (`body`,
+  `title`, `query`) is not read as a command. The reader stops at depth 64 and
+  5000 strings; for a shell-capable tool, hitting either limit or sending a
+  payload that will not parse is refused as `mcp-input-unreadable`. Pinned in
+  `hooks/test_block_dangerous_mcp.py`, which also reads `hooks.json` the way
+  Claude Code does and drives real PreToolUse payloads on stdin through every
+  guard it wires.
+- **New hook `hooks/block_mcp_merge_approve.py` (PreToolUse, matcher
+  `mcp__.*`) judges an MCP tool's own name and parameters as a shape rule,
+  not a list of known names.** Its first version enumerated
+  `merge_pull_request`, `approve_merge_request` and friends and allowed
+  everything else, so `merge_pull_request_by_number`, a bare `merge`, an
+  ADO-style `status: completed`, `autoComplete: true`, `vote: 10` and an
+  APPROVE inside a list all ran (same review). Now, with `pull_request` /
+  `merge_request` read as one noun: on the code-review surface (a pull / pr /
+  review / merge_request word in the short or server name, a code-host server
+  such as git, github or gitlab, or input keys that reference a pull request)
+  a name carrying a merge or approve word — and anywhere, an auto-merge /
+  auto-complete word — is refused (`mcp-merge`, `mcp-approve`,
+  `mcp-auto-merge`) unless the whole short name is on the pinned `SAFE_NAMES`
+  list (`disable_auto_merge`, `disable_pull_request_auto_merge`,
+  `cancel_auto_merge`, `get_auto_merge_status`, and `set_auto_merge` only when
+  every toggle says OFF). No negate or read word elsewhere in a name exempts
+  it: a second review found `merge_pull_request_and_delete_branch` and
+  `check_and_merge_pull_request` passing. Outside that surface a merge or
+  approve word runs (`merge_cells`, `approve_expense`). After the names, a
+  plain read (one read verb, no `and`) is allowed whatever its parameters say;
+  otherwise, on the PR/review surface, parameters are read down to depth 64
+  and 20000 values, lists included — a verdict of APPROVE, a vote above 0,
+  `approved: true`, a status of completed/merged, a `merge*` value, an
+  auto-merge/auto-complete/merge_when_* value that is not OFF — and past
+  either limit the call is refused as `mcp-unreadable-input`, as is a payload
+  that will not parse when its name, found by plain string search, is on that
+  surface. A PR tool whose name has no verb known to be safe (land_, squash_,
+  rebase_, submit_ without review) is refused as `mcp-pr-unknown-action`.
+  Reading, searching, commenting, creating, updating, closing, reviewer
+  requests, COMMENT / REQUEST_CHANGES reviews, `update_pull_request_branch`
+  and switching auto-merge OFF stay allowed. Any other parse error is an
+  allow; a crash after the call parsed falls back to a wider substring test
+  that blocks rather than lets a merge or approve run. Each rule switches off
+  by name in `.loopkit/block-disabled.txt`. Pinned in
+  `hooks/test_block_mcp_merge_approve.py`, `SAFE_NAMES` included.
+- **Each pin is shown to catch.** `hooks/test_mcp_guard_mutants.py` copies
+  the hooks, takes one piece out at a time (the `Bash|mcp__.*` matcher, the
+  shell-name rule, the command keys, argv joining, the merge word, list
+  walking, vote, status, auto keys, the unknown-action rule, the safe-name
+  allowlist, both readers' limits and unparseable-payload refusals, and — for
+  the allow half — the read exemption, the OFF toggle, the code-review
+  context and the tightened shell-tool rule) and requires the pin to fail on
+  every mutant and pass on the control. All three run in
+  `tests/selftest.sh`.
+
+### Added (#58, which landed without a version bump)
 
 - **A new inbox section says what was searched before a human was asked.**
   Every NEW open `## ` section of `inbox/needs-human.md` carries
@@ -175,32 +491,39 @@ with this release. Its notes, unchanged:
 - `tests/pins/inbox-precedent-prove-red.sh` exits 1, naming the mutation,
   when any mutation does not apply or is not caught.
 
-### Fixed (tests only — #66, after #62; nothing under `plugins/loopkit/` changes)
+### What is enforced, and what is not
 
-- **`tests/selftest.sh` is green again after #62.** #62 made the stop gate
-  gate the session's tree (the Stop payload's `cwd`, else the hook's own cwd)
-  and SKIP, exit 0, when `CLAUDE_PROJECT_DIR` names a different repo. The
-  suite's nested stop-gate cases set `CLAUDE_PROJECT_DIR` to a scratch repo but
-  ran the gate from the suite's launch directory, so the gate rightly skipped:
-  9 failures on `77203a7`, and two "expects pass" cases that passed only
-  because a SKIP also exits 0. Every nested call now runs from the scratch
-  repo, as Claude Code runs a Stop hook from the session's cwd. The gate and
-  its pin `tests/pins/stop-gate-worktree-root.sh` are unchanged in behaviour.
-- **The green stop-gate case no longer depends on the host's npx.** Once
-  those cases gated for real, "stop gate passes with green commands" failed
-  on a Linux host: the scratch repo has a baseline, so the gate runs
-  `LOOP_TEST_JSON_CMD`, whose default `npx vitest` could not start on that
-  host's node ("no JSON report produced"). The same broken vitest also made
-  "fails on red lint" fail for the wrong reason. Both cases now use a script
-  that writes an empty green report, the fixture the override section already
-  uses.
-- **A downstream project name is gone from that pin's comment.** The suite's
-  project-token guard caught it; the case is described generically.
-
-### Note (#66)
-
-- #62 changed `plugins/loopkit/hooks/stop_gate.sh` without a version bump, so
-  its gate change reaches consumers only with the next bump (0.2.5).
+- Enforced by hook, for every agent: `gh pr merge`, `gh pr review --approve`
+  and `gh api .../pulls/N/merge` on Bash **and** on any MCP tool whose input
+  carries them as a command line as described above; MCP tools whose name or
+  parameters are merge-, auto-merge- or approve-shaped as described above.
+- Limits, stated: the command reader stops at depth 64 and 5000 strings, the
+  parameter reader at depth 64 and 20000 values. Past a limit, a shell-capable
+  tool or a PR/review-surface tool is refused; any other MCP tool is allowed,
+  because nothing it carries is read as a command or a verdict.
+- **Not** enforced: an MCP tool whose name and keys carry no merge, approve,
+  auto-merge, shell or PR word at all (a `ship_it {number}`); a command line
+  hidden in a non-command key of a non-shell tool (a `body` that some server
+  happens to execute); keystrokes typed into a terminal window by a
+  screen-driving tool (its `text` is not read as a command); a direct push to
+  a protected branch through a file-writing tool. Branch protection on the
+  forge is the floor for those.
+- **Not** enforced, also: a merge or approve word on a server this hook does
+  not know as a code host and with no pull-request key in its input; a
+  command line under a command-like key deeper than 64 levels, or past the
+  first 5000 such strings, in a tool that is not shell-capable.
+- Fails closed by design: a dangerous pattern in ANY string of a
+  shell-capable tool (its `title`, say) is refused; so is a READ whose name
+  carries a merge or approve word on the code-review surface
+  (`get_merge_request_approvals`) unless its exact name is added to
+  `SAFE_NAMES` and its pin; the fix for a false
+  refusal is a named line in `.loopkit/block-disabled.txt`.
+- Not verified here: live firing inside a Claude Code session (the payload
+  shape and the matcher reading come from the documented hook contract, and
+  the pins assume the stricter full-match reading of a matcher), and the real
+  tool names of GitLab, Bitbucket, Gitea, Gerrit or Azure DevOps MCP servers.
+- `constitution.md` and its template still name only `block_dangerous.py`;
+  that file is ratified governance and is left for a human to amend.
 
 ## 0.2.4 — 2026-10-04
 
