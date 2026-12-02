@@ -2,34 +2,7 @@
 
 ## Unreleased
 
-### Fixed (tests only — #66, after #62; nothing under `plugins/loopkit/` changes)
-
-- **`tests/selftest.sh` is green again after #62.** #62 made the stop gate
-  gate the session's tree (the Stop payload's `cwd`, else the hook's own cwd)
-  and SKIP, exit 0, when `CLAUDE_PROJECT_DIR` names a different repo. The
-  suite's nested stop-gate cases set `CLAUDE_PROJECT_DIR` to a scratch repo but
-  ran the gate from the suite's launch directory, so the gate rightly skipped:
-  9 failures on `77203a7`, and two "expects pass" cases that passed only
-  because a SKIP also exits 0. Every nested call now runs from the scratch
-  repo, as Claude Code runs a Stop hook from the session's cwd. The gate and
-  its pin `tests/pins/stop-gate-worktree-root.sh` are unchanged in behaviour.
-- **The green stop-gate case no longer depends on the host's npx.** Once
-  those cases gated for real, "stop gate passes with green commands" failed
-  on a Linux host: the scratch repo has a baseline, so the gate runs
-  `LOOP_TEST_JSON_CMD`, whose default `npx vitest` could not start on that
-  host's node ("no JSON report produced"). The same broken vitest also made
-  "fails on red lint" fail for the wrong reason. Both cases now use a script
-  that writes an empty green report, the fixture the override section already
-  uses.
-- **A downstream project name is gone from that pin's comment.** The suite's
-  project-token guard caught it; the case is described generically.
-
-### Note (#66)
-
-- #62 changed `plugins/loopkit/hooks/stop_gate.sh` without a version bump, so
-  its gate change reaches consumers only with the next bump (0.2.5).
-
-## 0.2.6 — 2026-12-02
+## 0.2.7 — 2026-12-02
 
 The Stop review can no longer trap a session that is waiting.
 
@@ -118,7 +91,17 @@ The Stop review can no longer trap a session that is waiting.
   requires the pin to fail on the case guarding it (18 mutations). The judge
   is a stub in every case: no test calls a real model.
 
-Also in 0.2.6: plugin changes that landed on main without a version bump.
+## 0.2.6 — 2026-12-02
+
+The message-side release. Every guard before this one watched tool calls;
+none watched the message an agent sends its owner. A downstream 7-day
+retrospective (91 logged mistakes) found the largest mistake families all
+left through that door, so 0.2.6 puts gates on it: the ask gate, cause-proof,
+no-repeat and the owner-asks ledger (#69, #70); a scan that cannot read now
+fails loudly (#68); and two standing rules plus secret-print block patterns
+ship with init (#71). Each PR passed an independent adversarial review, three
+of them only after a REJECT and a fix. New gates are passive until init lays
+their opt-in file down, and each has a kill-switch name.
 
 ### Fixed
 
@@ -183,6 +166,33 @@ Also in 0.2.6: plugin changes that landed on main without a version bump.
   has its own kill-switch name in `block-disabled.txt`, `ask-gate` kills all;
   a Stop block stands aside after two consecutive refusals. Cases in
   `test_require_ask_context.py`.
+
+### Fixed (tests only — #66, after #62; nothing under `plugins/loopkit/` changes)
+
+- **`tests/selftest.sh` is green again after #62.** #62 made the stop gate
+  gate the session's tree (the Stop payload's `cwd`, else the hook's own cwd)
+  and SKIP, exit 0, when `CLAUDE_PROJECT_DIR` names a different repo. The
+  suite's nested stop-gate cases set `CLAUDE_PROJECT_DIR` to a scratch repo but
+  ran the gate from the suite's launch directory, so the gate rightly skipped:
+  9 failures on `77203a7`, and two "expects pass" cases that passed only
+  because a SKIP also exits 0. Every nested call now runs from the scratch
+  repo, as Claude Code runs a Stop hook from the session's cwd. The gate and
+  its pin `tests/pins/stop-gate-worktree-root.sh` are unchanged in behaviour.
+- **The green stop-gate case no longer depends on the host's npx.** Once
+  those cases gated for real, "stop gate passes with green commands" failed
+  on a Linux host: the scratch repo has a baseline, so the gate runs
+  `LOOP_TEST_JSON_CMD`, whose default `npx vitest` could not start on that
+  host's node ("no JSON report produced"). The same broken vitest also made
+  "fails on red lint" fail for the wrong reason. Both cases now use a script
+  that writes an empty green report, the fixture the override section already
+  uses.
+- **A downstream project name is gone from that pin's comment.** The suite's
+  project-token guard caught it; the case is described generically.
+
+### Note (#66)
+
+- #62 changed `plugins/loopkit/hooks/stop_gate.sh` without a version bump, so
+  its gate change reaches consumers only with the next bump (0.2.5).
 
 ## 0.2.5 — 2026-10-07
 

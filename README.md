@@ -111,8 +111,12 @@ plugins/loopkit/
   hooks/loop_doctrine.py           injects the tick discipline when a prompt looks like a tick; never blocks
   hooks/notify_needs_human.py      webhook on inbox edits (Slack/Discord/generic); fail-open
   hooks/stop_gate.sh               precheck → regression diff → lint (+fallback) → typecheck → build; writes state/progress.md
+  hooks/stop_review.py             runs the model judge on this turn's code (no Bash); blocks at most once per stop chain; waiting pass; turn-start
   hooks/protect_tests.py           a test file's test count may not drop; rm/mv of test paths refused; features.json only flips passes
   hooks/require_recall.py          a storage-invariant write is blocked until memory was consulted this session (rules: .loopkit/recall-triggers.txt)
+  hooks/require_ask_context.py     the ask gate: a question to the owner carries what/why-now/if-yes-if-no, a backed Precedent line, a self-check for lookups, fresh PR reads (opt-in: .loopkit/ask-rules.txt)
+  hooks/require_cause_proof.py     a cause named to the owner carries Proof: or Guess: (opt-in: .loopkit/cause-words.txt)
+  hooks/no_repeat_tail.py          an open question is asked once per silence, then "N question(s) still open"
   hooks/precompact.sh              five-section snapshot to .loopkit/session/ before every compaction; SessionStart resume|compact reads it back
   hooks/count_approvals.py         counts permission prompts, never decides one; the doctrine names approval fatigue past 30
   hooks/offload_nudge.py           a non-blocking line when a Bash result exceeds 8 KB, pointing at run-capped.sh
@@ -124,7 +128,8 @@ plugins/loopkit/
                                    Stdlib only, no Claude Code, no hook payloads, no plugin-cache path. Every module here
                                    is ALSO reachable at its old scripts/ path, which is now a thin shim over it.
   scripts/loop-next.sh             which ONE stage is due (+ loop_next_pick.py: lanes, priority, blocked rows, fan-out)
-  scripts/loop-scan.py             two API calls: PRs with real blockers, loop-owned issues, local backlog
+  scripts/loop-scan.py             two API calls: PRs with real blockers, loop-owned issues, local backlog; exits 2, saying so first, when it cannot read
+  scripts/check-owner-asks.py      state/owner-asks.md: every OPEN owner ask names a testable wake_when; run by loop-next.sh each tick
   scripts/loop-watch.sh            cheap per-PR poll with a per-PR baseline
   scripts/triage_state.py          the queue, escaped pipes and all; never hand-edit the table (shim → loopkit_core)
   scripts/inbox_to_triage.py       prose findings → rows, create-only, dry run by default
