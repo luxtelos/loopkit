@@ -39,6 +39,10 @@ THE LADDER (first match wins)
      not be a free pass). The session is re-invoked when the work finishes, and
      judged again then. A Claude Code that does not send `background_tasks`
      gets no waiting pass.
+  2a. (checked BEFORE the waiting pass) git cannot list the changes (non-zero exit, timeout past
+     LOOPKIT_GIT_TIMEOUT seconds, default 30, an undecodable path, a corrupt
+     index, or no git on PATH) → BLOCK once on the first stop, with the reason,
+     recorded in the ticks ledger. Never read as "no code changed".
   3. No code file changed this turn → ALLOW, silently.
   4. No turn record (scope fell back to the whole working tree) and a valid
      `.loopkit/turn-evidence.json` → ALLOW. The evidence is the main session's
@@ -131,10 +135,17 @@ DELETED = "<deleted>"
 
 
 # ---------------------------------------------------------------- git facts --
+def git_timeout():
+    try:
+        return max(1, int(os.environ.get("LOOPKIT_GIT_TIMEOUT", "30")))
+    except ValueError:
+        return 30
+
+
 def git(root, *args, stdin=None):
     try:
         p = subprocess.run(["git", "-C", str(root), *args], input=stdin,
-                           capture_output=True, text=True, timeout=30)
+                           capture_output=True, text=True, timeout=git_timeout())
         return p.returncode, p.stdout
     except Exception:
         return 1, ""
@@ -311,7 +322,11 @@ def check_evidence(root, head, now, globs, max_age, session_id=""):
     # json.loads accepts NaN and Infinity. Every comparison with NaN is False, so
     # without this a NaN timestamp would never go stale; an infinite one used to
     # crash the refusal message below.
-    if not math.isfinite(w):  # MUT-EV-FINITE
+    try:
+        finite = math.isfinite(w)
+    except OverflowError:  # an int like 10**400 is too big for a float
+        finite = False
+    if not finite:  # MUT-EV-FINITE
         return "invalid", "evidence written_at is not a finite number (NaN or Infinity)"
     if w > now + CLOCK_SKEW:
         return "invalid", (f"evidence written_at is {w - now:.0f}s in the future; a valid one "
@@ -370,6 +385,11 @@ def decide(payload, facts):
         return "SECOND", ("LOOPKIT stop review: stop_hook_active is true — this stop follows a "
                           "block already given in this chain, so it does not block again. "
                           "Anything still unfinished is the session's to report.")
+    if facts["scope"] == "unknown":  # MUT-SCOPE-UNKNOWN
+        return "BLOCK", (f"LOOPKIT stop review: {facts['scope_error']}. Nothing was judged, so "
+                         "this first stop is blocked once; the next stop is allowed "
+                         "(stop_hook_active). Fix git (run `git status` to see the error) or "
+                         "report it.")
     live = in_flight(payload)
     said_waiting = WAIT_MARKER in str(payload.get("last_assistant_message") or "")
     if live and said_waiting:  # MUT-WAIT
@@ -434,7 +454,15 @@ def gather_facts(payload, root, now):
         if files is not None:
             scope = "turn"
     if files is None:
-        files = tree_changes(root) or []
+        files = tree_changes(root)
+    if files is None:
+        # git could not answer (non-zero exit, timeout, a path it cannot decode,
+        # a corrupt index). That is NOT "no code changed": the caller blocks the
+        # first stop once and records why.
+        return {"scope": "unknown", "code_files": None, "evidence": ("absent", "not consulted"),
+                "scope_error": ("git could not list this turn's changes (git status failed, "
+                                f"timed out after {git_timeout()}s, or returned a path it could "
+                                "not decode)")}
     code = [f for f in files if is_code(f, globs)]
     try:
         max_age = int(os.environ.get("LOOPKIT_EVIDENCE_MAX_AGE", DEFAULT_MAX_AGE))
@@ -591,10 +619,20 @@ def stop_main(raw):
         raise RuntimeError("fault injected by LOOPKIT_STOP_REVIEW_FAULT (tests only)")
     root = resolve_root(payload)
     if root is None:
+        if shutil.which("git") is None and payload.get("stop_hook_active") is not True:  # MUT-GIT-MISSING
+            emit("BLOCK", "LOOPKIT stop review: git is not on PATH, so this turn's changes "
+                          "cannot be listed. Nothing was judged, so this first stop is blocked "
+                          "once; the next stop is allowed (stop_hook_active).")
+            return 0
         emit("ALLOW_QUIET", "not a git checkout")
         return 0
     facts = gather_facts(payload, root, time.time())
     verdict, message = decide(payload, facts)
+    if facts["scope"] == "unknown":
+        record(root, "second" if verdict == "SECOND" else "first", "SCOPE-ERROR",
+               facts["scope_error"])
+    if verdict == "SECOND" and facts["scope"] == "unknown":
+        message += f"\nThis turn's changes could not be listed: {facts['scope_error']}."
     if verdict == "SECOND":
         # The judge may run again, but only to put its verdict on record. Whatever
         # it says, this firing allows: one block per chain, enforced here, by code.

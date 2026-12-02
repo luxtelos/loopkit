@@ -367,13 +367,16 @@ expect BLOCK "C12 written_at Infinity is refused, not a crash" "not a finite num
 ev_with 'float("-inf")'
 stop "$R" "$(payload "$S" "$R" false "done" "$NOTASKS")"
 expect BLOCK "C12 written_at -Infinity is refused, not a crash" "not a finite number"
+ev_with '10**400'
+stop "$R" "$(payload "$S" "$R" false "done" "$NOTASKS")"
+expect BLOCK "C12 an integer written_at too big for a float is refused, not an internal error" "not a finite number"
 ev_with '"soon"'
 stop "$R" "$(payload "$S" "$R" false "done" "$NOTASKS")"
 expect BLOCK "C12 a string written_at is refused" "no numeric written_at"
 ev_with 'time.time() + 10 * 365 * 86400'
 stop "$R" "$(payload "$S" "$R" false "done" "$NOTASKS")"
 expect BLOCK "C12 a far-future written_at is refused" "in the future"
-[ "$(judge_calls)" -ge $((calls_before + 5)) ] && ok "C12 the judge ran on every malformed-evidence stop" \
+[ "$(judge_calls)" -ge $((calls_before + 6)) ] && ok "C12 the judge ran on every malformed-evidence stop" \
   || bad "C12 the judge ran on every malformed-evidence stop"
 ev_with 'time.time()' "some-other-session"
 stop "$R" "$(payload "$S" "$R" false "done" "$NOTASKS")"
@@ -388,6 +391,55 @@ LOOPKIT_STOP_REVIEW_FAULT=1 stop "$R" "$(payload "$S" "$R" false "done" "$NOTASK
 expect BLOCK "C12 an internal error on the first stop blocks once" "internal error"
 LOOPKIT_STOP_REVIEW_FAULT=1 stop "$R" "$(payload "$S" "$R" true "done" "$NOTASKS")"
 expect ALLOW "C12 an internal error on a second firing allows" "internal error"
+
+echo "== C13 when git cannot list the changes, the first stop blocks once and says why"
+# Review of 4c55432: a failing `git status` (non-zero, timeout, corrupt index)
+# was read as "no code changed" and the first stop was let through silently,
+# with no judge, no message and nothing recorded.
+REAL_GIT="$(command -v git)"
+GS="$SCR/git-shims"; mkdir -p "$GS/fail" "$GS/slow"
+cat > "$GS/fail/git" <<SHIM
+#!/usr/bin/env bash
+for a in "\$@"; do [ "\$a" = status ] && { echo "fatal: index file corrupt" >&2; exit 128; }; done
+exec "$REAL_GIT" "\$@"
+SHIM
+cat > "$GS/slow/git" <<SHIM
+#!/usr/bin/env bash
+for a in "\$@"; do [ "\$a" = status ] && sleep 5; done
+exec "$REAL_GIT" "\$@"
+SHIM
+chmod +x "$GS/fail/git" "$GS/slow/git"
+
+R="$(mkrepo)"; S="c13-$$"; mkdir -p "$R/state"
+turn_start "$S" "$R"
+printf 'print("edited in turn")\n' > "$R/app.py"
+calls_before="$(judge_calls)"
+PATH="$GS/fail:$PATH" stop "$R" "$(payload "$S" "$R" false "done" "$NOTASKS")"
+expect BLOCK "C13 git status failing (exit 128): the first stop blocks once" "could not list"
+grep -q '"result": "SCOPE-ERROR"' "$R/state/ticks.jsonl" 2>/dev/null \
+  && ok "C13 the scope failure is recorded in the ticks ledger" \
+  || bad "C13 the scope failure is recorded in the ticks ledger"
+PATH="$GS/fail:$PATH" stop "$R" "$(payload "$S" "$R" true "done" "$NOTASKS")"
+expect ALLOW "C13 git status failing on a second firing allows, and says why" "could not be listed"
+[ "$(judge_calls)" = "$calls_before" ] && ok "C13 no judge is run on changes nobody could list" \
+  || bad "C13 no judge is run on changes nobody could list"
+LOOPKIT_GIT_TIMEOUT=2 PATH="$GS/slow:$PATH" stop "$R" "$(payload "$S" "$R" false "done" "$NOTASKS")"
+expect BLOCK "C13 git status slower than the timeout: the first stop blocks once" "could not list"
+
+R="$(mkrepo)"; S="c13b-$$"
+turn_start "$S" "$R"
+printf 'print("edited in turn")\n' > "$R/app.py"
+printf 'garbage' > "$R/.git/index"
+stop "$R" "$(payload "$S" "$R" false "done" "$NOTASKS")"
+expect BLOCK "C13 a corrupt .git/index: the first stop blocks once" "could not list"
+
+NG="$SCR/nogit-bin"; mkdir -p "$NG"; ln -sf "$(command -v python3)" "$NG/python3"
+OUT="$(printf '%s' "$(payload "$S" "$R" false "done" "$NOTASKS")" | (cd "$R" && env -i HOME="$HOME" TMPDIR="$TMPDIR" PATH="$NG" "$NG/python3" "$SR") 2>&1)"; RC=$?
+if [ "$RC" = 0 ] && printf '%s' "$OUT" | grep -q '"decision": "block"' && printf '%s' "$OUT" | grep -q 'git is not on PATH'; then
+  ok "C13 no git on PATH: the first stop blocks once"
+else
+  bad "C13 no git on PATH: the first stop blocks once :: rc=$RC $(printf '%s' "$OUT" | cut -c1-160)"
+fi
 
 echo "== C10 fail-open on junk, and the wiring"
 OUT="$(printf 'not json at all' | (cd "$SCR" && python3 "$SR") 2>&1)"; RC=$?

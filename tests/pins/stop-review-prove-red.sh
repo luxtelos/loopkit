@@ -87,7 +87,7 @@ check "MUT-EV-HEAD: evidence from another HEAD is accepted" "C6 evidence recorde
 mutate "$HOOK" 'if now - w > max_age:  # MUT-EV-TIME' 'if False:  # MUT-EV-TIME'
 check "MUT-EV-TIME: evidence of any age is accepted" "C6 evidence written a day ago is refused"
 
-mutate "$HOOK" 'if not math.isfinite(w):  # MUT-EV-FINITE' 'if False:  # MUT-EV-FINITE'
+mutate "$HOOK" 'if not finite:  # MUT-EV-FINITE' 'if False:  # MUT-EV-FINITE'
 check "MUT-EV-FINITE: a NaN written_at is accepted and never goes stale" "C12 written_at NaN is refused and the judge runs"
 
 mutate "$HOOK" 'if not isinstance(rec_sid, str) or rec_sid != session_id:  # MUT-EV-SESSION' 'if False:  # MUT-EV-SESSION'
@@ -128,6 +128,12 @@ check "MUT-JUDGE-PASS: a PASS verdict is ignored" "J4 a PASS verdict allows the 
 
 mutate "$HOOK" 'p = subprocess.run(["git", "-C", str(root), *args], input=stdin,' 'p = subprocess.run(["bash", "-c", 'git -C "$0" "$@"', str(root), *args], input=stdin,'
 check "MUT-NEEDS-BASH: the hook shells out through bash to run git" "C11 with no bash on PATH, a valid evidence file is accepted"
+
+mutate "$HOOK" 'if facts["scope"] == "unknown":  # MUT-SCOPE-UNKNOWN' 'if False:  # MUT-SCOPE-UNKNOWN'
+check "MUT-SCOPE-UNKNOWN: git failing to list the changes reads as no code changed" "C13 git status failing (exit 128): the first stop blocks once"
+
+mutate "$HOOK" 'if shutil.which("git") is None and payload.get("stop_hook_active") is not True:  # MUT-GIT-MISSING' 'if False:  # MUT-GIT-MISSING'
+check "MUT-GIT-MISSING: no git on PATH reads as not a git checkout" "C13 no git on PATH: the first stop blocks once"
 
 mutate "$WIRING" 'stop_review.py\" turn-start' 'stop_review.py\" turn-begin'
 check "MUT-WIRING: turn-start not wired" "C10 Stop is decided by a command hook and turn-start is wired"

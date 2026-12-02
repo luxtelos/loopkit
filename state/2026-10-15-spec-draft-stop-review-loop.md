@@ -13,15 +13,17 @@
 ## Scope
 
 In: a command-type Stop hook `hooks/stop_review.py` that replaces the
-agent-type Stop hook; a UserPromptSubmit hook `hooks/turn_start.py` that
+agent-type Stop hook; a UserPromptSubmit hook (`stop_review.py turn-start`) that
 records where the turn began; the evidence file `.loopkit/turn-evidence.json`
 and its writer (`stop_review.py write-evidence`). Out: `hooks/stop_gate.sh`
 (the test/lint gate) — unchanged; SubagentStop; `session_crons`.
 
 ## Constraints
 
-The decision is a pure function of the Stop payload plus facts read from git
-and two files. No model call decides whether a stop is blocked. An
+Whether a stop MAY be blocked is a pure function of the Stop payload plus facts
+read from git and two files: the hook alone decides it. A model judge, run by
+the hook, decides only whether a first stop that may be blocked IS blocked
+(REJECT blocks once); it can never block a second stop. An
 unreadable payload allows the stop and says so (a first stop cannot be told
 from a second without one). An internal error on the first stop of a chain
 BLOCKS once with the error as the reason; with stop_hook_active it allows.
@@ -64,6 +66,10 @@ BLOCKS once with the error as the reason; with stop_hook_active it allows.
    that lists the turn's code files and asks for the `loopkit:reviewer` agent.
 9a. WHILE `LOOPKIT_STOP_REVIEW_NESTED=1` (inside the judge's own session), both
    Stop hooks SHALL stand down.
+9b. IF git cannot list this turn's changes (non-zero exit, a timeout, an
+   undecodable path, a corrupt index, or no git on PATH), THEN on the first
+   stop of a chain the hook SHALL block once with the reason and record it;
+   it SHALL NOT read the failure as "no code changed". (Review of 4c55432.)
 10. The control: no background work, no earlier block, real code changed this
     turn, no evidence → refused.
 

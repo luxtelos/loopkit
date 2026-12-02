@@ -77,6 +77,13 @@ The Stop review can no longer trap a session that is waiting.
   with `stop_hook_active` true does a crash allow. Unreadable input (not
   JSON) still allows, because without a payload a first stop cannot be told
   from a second.
+- **git failing is not "no code changed".** When git cannot list the turn's
+  changes (non-zero exit, a timeout past `LOOPKIT_GIT_TIMEOUT` seconds,
+  default 30, a path it cannot decode, a corrupt index, or no git on PATH),
+  the first stop blocks once with the reason and the failure goes to the
+  ticks ledger. Before, it was read as "nothing changed" and the stop passed
+  silently, with no judge. An integer `written_at` too big for a float is a
+  refusal, not an internal error.
 - **A command hook has no tools to be denied.** The old checker could never
   pass when its own Bash or memory tools were refused.
 
