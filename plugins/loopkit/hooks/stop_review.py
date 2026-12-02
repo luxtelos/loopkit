@@ -69,19 +69,30 @@ THE TURN'S SCOPE
   conservative direction: the scope can only be wider, never narrower.
 
 THE EVIDENCE FILE  (.loopkit/turn-evidence.json, gitignored by init)
-  {"version": 1, "kind": "no-code-change", "head": "<git rev-parse HEAD>",
-   "written_at": <unix seconds>, "command": "<what was run>",
-   "changed_files": ["state/x.md", ...]}
-  Accepted only with a matching HEAD, a `written_at` no older than
-  LOOPKIT_EVIDENCE_MAX_AGE seconds (default 900) and not in the future, a
-  non-empty command, and no code file in `changed_files`. Write it with
-  `python3 <plugin>/hooks/stop_review.py write-evidence [--changed-file F ...]`.
-  It is consulted only when there is no turn record: when git can scope the
-  turn, git's measurement wins over any claim.
+  {"version": 1, "kind": "no-code-change", "session_id": "<the Stop input's>",
+   "head": "<git rev-parse HEAD>", "written_at": <unix seconds>,
+   "command": "<what was run>", "changed_files": ["state/x.md", ...]}
+  Written only by the session itself, with
+  `python3 <plugin>/hooks/stop_review.py write-evidence [--changed-file F ...]`
+  (it records $CLAUDE_CODE_SESSION_ID, or --session-id). No hook writes it.
+  Accepted only when its session_id equals the Stop input's, its HEAD matches,
+  its `written_at` is a finite number no older than LOOPKIT_EVIDENCE_MAX_AGE
+  seconds (default 900) and at most 5 s in the future, its command is
+  non-empty, and `changed_files` holds no code file. It is consulted only when
+  there is no turn record: when git can scope the turn, git's measurement
+  wins over any claim.
+
+WHERE THE JUDGE'S FILE LIST COMES FROM
+  This hook's own git measurement (the turn scope above), written into the
+  judge's prompt together with the evidence file's contents. The judge never
+  runs git and never needs Bash; no separate step writes a file for it.
 
 Output: block → {"decision": "block", "reason": ...}; a non-silent allow →
-{"systemMessage": ...}; exit 0 either way. Fail-open: unreadable input or an
-internal error allows the stop and says why.
+{"systemMessage": ...}; exit 0 either way. Unreadable input (not JSON) allows
+and says so: with no payload there is no way to tell a first stop from a
+second, and blocking could then repeat. An internal error is different: on
+the first stop of a chain it BLOCKS once with the error as the reason; only
+with stop_hook_active true does it allow.
 """
 from __future__ import annotations
 
@@ -89,6 +100,7 @@ import argparse
 import fnmatch
 import hashlib
 import json
+import math
 import os
 import re
 import shutil
@@ -103,6 +115,7 @@ WAIT_MARKER = "LOOPKIT:WAITING"
 EVIDENCE_REL = ".loopkit/turn-evidence.json"
 EVIDENCE_KIND = "no-code-change"
 DEFAULT_MAX_AGE = 900
+CLOCK_SKEW = 5  # seconds a written_at may sit in the future (clock skew)
 SNAPSHOT_CAP = 5000
 # Same default as hooks/stop_gate.sh, so the two Stop hooks agree on what code is.
 DEFAULT_GLOBS = "*.js *.jsx *.ts *.tsx *.mjs *.cjs *.py *.go *.rs *.java *.rb *.kt *.swift"
@@ -268,7 +281,7 @@ def tree_changes(root):
 
 
 # ----------------------------------------------------------------- evidence --
-def check_evidence(root, head, now, globs, max_age):
+def check_evidence(root, head, now, globs, max_age, session_id=""):
     """("absent" | "valid" | "invalid", why)."""
     p = root / EVIDENCE_REL
     if not p.is_file():
@@ -281,6 +294,13 @@ def check_evidence(root, head, now, globs, max_age):
         return "invalid", f"{EVIDENCE_REL} is not version 1 / kind {EVIDENCE_KIND}"
     if not head:
         return "invalid", "HEAD cannot be read, so the evidence cannot be tied to this turn"
+    # Bound to the session that wrote it: a file planted by another process, or
+    # left by another session in the same worktree, is not this session's claim.
+    rec_sid = ev.get("session_id")
+    if not session_id:
+        return "invalid", "the Stop input has no session_id, so the evidence cannot be tied to this session"
+    if not isinstance(rec_sid, str) or rec_sid != session_id:  # MUT-EV-SESSION
+        return "invalid", "evidence was written for another session (its session_id does not match this one)"
     rec_head = ev.get("head")
     if rec_head != head:  # MUT-EV-HEAD
         return "invalid", (f"stale evidence: recorded HEAD {str(rec_head)[:12]} is not the "
@@ -288,9 +308,17 @@ def check_evidence(root, head, now, globs, max_age):
     w = ev.get("written_at")
     if isinstance(w, bool) or not isinstance(w, (int, float)):
         return "invalid", "evidence has no numeric written_at"
-    if w > now + 5 or now - w > max_age:  # MUT-EV-TIME
-        return "invalid", (f"stale evidence: written {int(now - w)}s ago; it must be newer "
-                           f"than {max_age}s and not in the future")
+    # json.loads accepts NaN and Infinity. Every comparison with NaN is False, so
+    # without this a NaN timestamp would never go stale; an infinite one used to
+    # crash the refusal message below.
+    if not math.isfinite(w):  # MUT-EV-FINITE
+        return "invalid", "evidence written_at is not a finite number (NaN or Infinity)"
+    if w > now + CLOCK_SKEW:
+        return "invalid", (f"evidence written_at is {w - now:.0f}s in the future; a valid one "
+                           f"is at most {CLOCK_SKEW}s ahead (clock skew)")
+    if now - w > max_age:  # MUT-EV-TIME
+        return "invalid", (f"stale evidence: written {now - w:.0f}s ago; it must be newer "
+                           f"than {max_age}s")
     cmd = ev.get("command")
     if not isinstance(cmd, str) or not cmd.strip():
         return "invalid", "evidence does not say what command produced its file list"
@@ -412,7 +440,8 @@ def gather_facts(payload, root, now):
         max_age = int(os.environ.get("LOOPKIT_EVIDENCE_MAX_AGE", DEFAULT_MAX_AGE))
     except ValueError:
         max_age = DEFAULT_MAX_AGE
-    evidence = check_evidence(root, current_head(root), now, globs, max_age)
+    evidence = check_evidence(root, current_head(root), now, globs, max_age,
+                              str(payload.get("session_id") or ""))
     return {"scope": scope, "code_files": code, "evidence": evidence}
 
 
@@ -558,6 +587,8 @@ def stop_main(raw):
         emit("ALLOW", "LOOPKIT stop review: the Stop input was not readable JSON; allowed "
                       "(fail-open), nothing was judged.")
         return 0
+    if os.environ.get("LOOPKIT_STOP_REVIEW_FAULT") == "1":
+        raise RuntimeError("fault injected by LOOPKIT_STOP_REVIEW_FAULT (tests only)")
     root = resolve_root(payload)
     if root is None:
         emit("ALLOW_QUIET", "not a git checkout")
@@ -643,7 +674,15 @@ def write_evidence_main(argv):
     ap.add_argument("--changed-file", action="append", default=None,
                     help="a file this turn changed; repeat. Omit to use git status.")
     ap.add_argument("--command", default=None, help="the command whose output is the list")
+    ap.add_argument("--session-id", default=None,
+                    help="the session this claim belongs to (default: $CLAUDE_CODE_SESSION_ID)")
     a = ap.parse_args(argv)
+    session_id = (a.session_id or os.environ.get("CLAUDE_CODE_SESSION_ID") or "").strip()
+    if not session_id:
+        print("write-evidence: no session id (pass --session-id, or run it inside the session "
+              "so $CLAUDE_CODE_SESSION_ID is set); evidence is refused unless it names its session",
+              file=sys.stderr)
+        return 2
     root = Path(a.root).resolve() if a.root else resolve_root({})
     if root is None:
         print("write-evidence: not inside a git checkout", file=sys.stderr)
@@ -669,8 +708,8 @@ def write_evidence_main(argv):
               ". If they are not this turn's, name your own changes with --changed-file.",
               file=sys.stderr)
         return 1
-    ev = {"version": 1, "kind": EVIDENCE_KIND, "head": head, "written_at": time.time(),
-          "command": command, "changed_files": files}
+    ev = {"version": 1, "kind": EVIDENCE_KIND, "session_id": session_id, "head": head,
+          "written_at": time.time(), "command": command, "changed_files": files}
     path = root / EVIDENCE_REL
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(f".{os.getpid()}.tmp")
@@ -695,10 +734,29 @@ def main(argv):
     raw = read_stdin()
     try:
         return stop_main(raw)
-    except Exception as e:  # noqa: BLE001 — fail-open, but say so
-        emit("ALLOW", f"LOOPKIT stop review: internal error ({type(e).__name__}: {e}); "
-                      "allowed (fail-open), nothing was judged.")
-        return 0
+    except Exception as e:  # noqa: BLE001 — never silent, and never a free pass
+        return internal_error(raw, e)
+
+
+def internal_error(raw, e):
+    """A crash on the FIRST stop of a chain blocks once; only a second firing allows.
+
+    Allowing on a crash was a way past the judge (an infinite `written_at` in the
+    evidence file used to raise here). Blocking is bounded: the next stop carries
+    stop_hook_active, and that one is allowed.
+    """
+    try:
+        active = json.loads(raw).get("stop_hook_active") is True
+    except Exception:
+        active = False
+    why = f"internal error ({type(e).__name__}: {e})"
+    if active:
+        emit("ALLOW", f"LOOPKIT stop review: {why}; this stop follows a block in this chain, "
+                      "so it is allowed. Nothing was judged.")
+    else:  # MUT-FAIL-CLOSED
+        emit("BLOCK", f"LOOPKIT stop review: {why}. Nothing was judged, so this stop is blocked "
+                      "once; the next stop is allowed (stop_hook_active). Report the error.")
+    return 0
 
 
 if __name__ == "__main__":

@@ -62,11 +62,21 @@ The Stop review can no longer trap a session that is waiting.
   Untracked files from other work, files dirty before the turn and left
   alone, and untracked nested worktrees are no longer graded.
 - **The main session can vouch for a no-code turn.** When there is no turn
-  record, the hook accepts `.loopkit/turn-evidence.json`
-  (`stop_review.py write-evidence`) only at the current HEAD, for
-  `LOOPKIT_EVIDENCE_MAX_AGE` seconds (default 900), and never when it lists a
-  code file. With a turn record, git's measurement wins over the file. Init
-  now gitignores it.
+  record, the hook accepts `.loopkit/turn-evidence.json` only when the
+  session wrote it itself (`stop_review.py write-evidence` records
+  `$CLAUDE_CODE_SESSION_ID`, and the file's `session_id` must equal the Stop
+  input's), at the current HEAD, with a finite `written_at` no older than
+  `LOOPKIT_EVIDENCE_MAX_AGE` seconds (default 900) and at most 5 s in the
+  future, and never when it lists a code file. `NaN` and `Infinity` (which
+  Python's JSON reader accepts) are refused. With a turn record, git's
+  measurement wins over the file. Init now gitignores it. No hook writes the
+  file; the judge's file list comes from the hook's own git measurement,
+  written into its prompt.
+- **An internal error never frees a first stop.** If the hook crashes on the
+  first stop of a chain it blocks once, with the error as the reason; only
+  with `stop_hook_active` true does a crash allow. Unreadable input (not
+  JSON) still allows, because without a payload a first stop cannot be told
+  from a second.
 - **A command hook has no tools to be denied.** The old checker could never
   pass when its own Bash or memory tools were refused.
 
@@ -75,7 +85,8 @@ The Stop review can no longer trap a session that is waiting.
 - The judge is `claude -p` with Read, Grep and Glob only
   (`--disallowedTools Bash`), hooks switched off for that run
   (`--settings '{"disableAllHooks": true}'`), and `LOOPKIT_STOP_REVIEW_NESTED=1`
-  so neither Stop hook runs inside it. It never runs git: the hook hands it
+  so neither Stop hook runs inside it. It never runs git: the hook writes its own
+  git changed-file list into the judge's prompt and hands it
   the turn's code files and the evidence file. Its last line must be
   `VERDICT: PASS` or `VERDICT: REJECT <reason>`. It does not run when the
   session is waiting, when no code changed, or when a valid evidence file

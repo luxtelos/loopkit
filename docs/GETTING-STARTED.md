@@ -250,10 +250,14 @@ and whether its verdict may block, in this order:
    ```
    python3 <plugin>/hooks/stop_review.py write-evidence --changed-file notes.md
    ```
-   It is accepted only at the current HEAD and for 15 minutes
-   (`LOOPKIT_EVIDENCE_MAX_AGE`), and never when it lists a code file.
+   It records the session's id (`$CLAUDE_CODE_SESSION_ID`, or
+   `--session-id`) and is accepted only for that same session, at the current
+   HEAD, for 15 minutes (`LOOPKIT_EVIDENCE_MAX_AGE`), with a real timestamp
+   (not NaN or Infinity), and never when it lists a code file. No hook writes
+   this file for you.
 5. Otherwise the judge runs: `claude -p` with Read, Grep and Glob only (no
-   Bash) and hooks off for that run. The hook hands it the turn's code files
+   Bash) and hooks off for that run. The hook writes its own git list of the
+   turn's code files into the judge's prompt, with
    and the evidence file, so it never needs git. `VERDICT: PASS` allows;
    `VERDICT: REJECT <reason>` blocks this once. No verdict at all blocks once
    and asks the session to dispatch the `loopkit:reviewer` agent.

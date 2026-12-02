@@ -21,8 +21,10 @@ and its writer (`stop_review.py write-evidence`). Out: `hooks/stop_gate.sh`
 ## Constraints
 
 The decision is a pure function of the Stop payload plus facts read from git
-and two files. No model call decides whether a stop is blocked. Fail-open: an
-unreadable payload or an internal error allows the stop and says so.
+and two files. No model call decides whether a stop is blocked. An
+unreadable payload allows the stop and says so (a first stop cannot be told
+from a second without one). An internal error on the first stop of a chain
+BLOCKS once with the error as the reason; with stop_hook_active it allows.
 
 ## Acceptance (EARS)
 
@@ -44,11 +46,14 @@ unreadable payload or an internal error allows the stop and says so.
 5. WHEN no code file changed this turn, the hook SHALL allow the stop.
 6. WHEN no turn record exists and the working tree holds code changes, the hook
    SHALL accept `.loopkit/turn-evidence.json` with `kind: no-code-change` only
-   if its `head` equals the current HEAD, its `written_at` is no older than
-   `LOOPKIT_EVIDENCE_MAX_AGE` seconds (default 900) and not in the future, its
-   `command` is non-empty and its `changed_files` holds no code file.
-7. IF the evidence file is stale (HEAD or timestamp does not match), malformed,
-   or lists a code file, THEN the hook SHALL refuse and say why.
+   if its `session_id` equals the Stop input's, its `head` equals the current
+   HEAD, its `written_at` is a finite number no older than
+   `LOOPKIT_EVIDENCE_MAX_AGE` seconds (default 900) and at most 5 s in the
+   future, its `command` is non-empty and its `changed_files` holds no code
+   file. (Review of b739184: NaN, Infinity and a planted file were accepted.)
+7. IF the evidence file is stale (HEAD or timestamp does not match), malformed
+   (including a NaN or infinite `written_at`), written for another session, or
+   lists a code file, THEN the hook SHALL refuse and say why.
 8. WHEN a turn record exists and git shows code changed this turn, the hook
    SHALL NOT let an evidence file override that measurement.
 9. WHEN code changed this turn and none of 1–8 allowed the stop, the hook SHALL

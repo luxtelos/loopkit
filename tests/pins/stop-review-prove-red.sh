@@ -84,8 +84,19 @@ check "MUT-COMMITTED: commits made during the turn are invisible" "C3 a code fil
 mutate "$HOOK" 'if rec_head != head:  # MUT-EV-HEAD' 'if False:  # MUT-EV-HEAD'
 check "MUT-EV-HEAD: evidence from another HEAD is accepted" "C6 evidence recorded at another HEAD is refused"
 
-mutate "$HOOK" 'if w > now + 5 or now - w > max_age:  # MUT-EV-TIME' 'if False:  # MUT-EV-TIME'
+mutate "$HOOK" 'if now - w > max_age:  # MUT-EV-TIME' 'if False:  # MUT-EV-TIME'
 check "MUT-EV-TIME: evidence of any age is accepted" "C6 evidence written a day ago is refused"
+
+mutate "$HOOK" 'if not math.isfinite(w):  # MUT-EV-FINITE' 'if False:  # MUT-EV-FINITE'
+check "MUT-EV-FINITE: a NaN written_at is accepted and never goes stale" "C12 written_at NaN is refused and the judge runs"
+
+mutate "$HOOK" 'if not isinstance(rec_sid, str) or rec_sid != session_id:  # MUT-EV-SESSION' 'if False:  # MUT-EV-SESSION'
+check "MUT-EV-SESSION: another session's evidence file is accepted" "C12 an evidence file written for another session is refused"
+
+mutate "$HOOK" '    else:  # MUT-FAIL-CLOSED
+        emit("BLOCK",' '    else:  # MUT-FAIL-CLOSED
+        emit("ALLOW",'
+check "MUT-FAIL-CLOSED: an internal error on the first stop is a free pass" "C12 an internal error on the first stop blocks once"
 
 mutate "$HOOK" '    if code:
         return "invalid", "evidence lists code' '    if False:

@@ -30,7 +30,8 @@ trap 'rm -rf "$SCR" 2>/dev/null || true' EXIT
 # records are never read and nothing is left behind.
 export TMPDIR="$SCR/tmp"; mkdir -p "$TMPDIR"
 unset CLAUDE_PROJECT_DIR LOOP_STOP_REVIEW_CMD LOOP_CODE_GLOBS LOOPKIT_EVIDENCE_MAX_AGE \
-      LOOP_STOP_REVIEW_JUDGE LOOPKIT_STOP_REVIEW_NESTED
+      LOOP_STOP_REVIEW_JUDGE LOOPKIT_STOP_REVIEW_NESTED LOOPKIT_STOP_REVIEW_FAULT \
+      CLAUDE_CODE_SESSION_ID   # the real session's id must never leak into a case
 
 # THE JUDGE IS A STUB. The default judge is `claude -p`; no case here may call a
 # real model. The stub records its argv, its environment and the prompt it was
@@ -237,13 +238,13 @@ printf 'x = 1\n' > "$R/someone_elses.py"       # untracked code that is not this
 printf 'edited\n' >> "$R/notes.md"
 stop "$R" "$(payload "$S" "$R" false "done" "$NOTASKS")"
 expect BLOCK "C5 control: no turn record, untracked code, no evidence is refused" "turn-evidence.json"
-(cd "$R" && python3 "$SR" write-evidence --changed-file notes.md) >/dev/null 2>&1
+(cd "$R" && CLAUDE_CODE_SESSION_ID="$S" python3 "$SR" write-evidence --changed-file notes.md) >/dev/null 2>&1
 stop "$R" "$(payload "$S" "$R" false "done" "$NOTASKS")"
 expect ALLOW "C5 a valid evidence file from write-evidence is accepted" "evidence"
 HEAD_NOW="$(git -C "$R" rev-parse HEAD)"
-python3 - "$R/.loopkit/turn-evidence.json" "$HEAD_NOW" <<'PY'
+python3 - "$R/.loopkit/turn-evidence.json" "${HEAD_NOW:-x}" "$S" <<'PY'
 import json, sys, time
-json.dump({"version": 1, "kind": "no-code-change", "head": sys.argv[2],
+json.dump({"version": 1, "kind": "no-code-change", "session_id": sys.argv[3], "head": sys.argv[2],
            "written_at": time.time(), "command": "git status --porcelain --untracked-files=all",
            "changed_files": ["notes.md"]}, open(sys.argv[1], "w"))
 PY
@@ -251,25 +252,25 @@ stop "$R" "$(payload "$S" "$R" false "done" "$NOTASKS")"
 expect ALLOW "C5 a hand-written evidence file in the documented schema is accepted"
 
 echo "== C6 a stale evidence file is refused"
-python3 - "$R/.loopkit/turn-evidence.json" <<'PY'
+python3 - "$R/.loopkit/turn-evidence.json" "${HEAD_NOW:-x}" "$S" <<'PY'
 import json, sys, time
-json.dump({"version": 1, "kind": "no-code-change", "head": "0" * 40,
+json.dump({"version": 1, "kind": "no-code-change", "session_id": sys.argv[3], "head": "0" * 40,
            "written_at": time.time(), "command": "git status --porcelain",
            "changed_files": ["notes.md"]}, open(sys.argv[1], "w"))
 PY
 stop "$R" "$(payload "$S" "$R" false "done" "$NOTASKS")"
 expect BLOCK "C6 evidence recorded at another HEAD is refused" "HEAD"
-python3 - "$R/.loopkit/turn-evidence.json" "$HEAD_NOW" <<'PY'
+python3 - "$R/.loopkit/turn-evidence.json" "${HEAD_NOW:-x}" "$S" <<'PY'
 import json, sys, time
-json.dump({"version": 1, "kind": "no-code-change", "head": sys.argv[2],
+json.dump({"version": 1, "kind": "no-code-change", "session_id": sys.argv[3], "head": sys.argv[2],
            "written_at": time.time() - 86400, "command": "git status --porcelain",
            "changed_files": ["notes.md"]}, open(sys.argv[1], "w"))
 PY
 stop "$R" "$(payload "$S" "$R" false "done" "$NOTASKS")"
 expect BLOCK "C6 evidence written a day ago is refused" "stale"
-python3 - "$R/.loopkit/turn-evidence.json" "$HEAD_NOW" <<'PY'
+python3 - "$R/.loopkit/turn-evidence.json" "${HEAD_NOW:-x}" "$S" <<'PY'
 import json, sys, time
-json.dump({"version": 1, "kind": "no-code-change", "head": sys.argv[2],
+json.dump({"version": 1, "kind": "no-code-change", "session_id": sys.argv[3], "head": sys.argv[2],
            "written_at": time.time(), "command": "git status --porcelain",
            "changed_files": ["notes.md", "sneaky.py"]}, open(sys.argv[1], "w"))
 PY
@@ -278,7 +279,7 @@ expect BLOCK "C6 evidence that lists a code file is refused" "sneaky.py"
 printf 'not json' > "$R/.loopkit/turn-evidence.json"
 stop "$R" "$(payload "$S" "$R" false "done" "$NOTASKS")"
 expect BLOCK "C6 a malformed evidence file is refused"
-(cd "$R" && python3 "$SR" write-evidence) >/dev/null 2>&1; we_rc=$?
+(cd "$R" && CLAUDE_CODE_SESSION_ID="$S" python3 "$SR" write-evidence) >/dev/null 2>&1; we_rc=$?
 [ "$we_rc" != 0 ] && ok "C6 write-evidence refuses when the tree's own changes include code" \
   || bad "C6 write-evidence wrote a no-code claim over a dirty code file"
 
@@ -286,7 +287,7 @@ echo "== C7 a measurement beats a claim"
 R="$(mkrepo)"; S="c7-$$"
 turn_start "$S" "$R"
 printf 'print(9)\n' > "$R/real_change.py"
-(cd "$R" && python3 "$SR" write-evidence --changed-file notes.md) >/dev/null 2>&1
+(cd "$R" && CLAUDE_CODE_SESSION_ID="$S" python3 "$SR" write-evidence --changed-file notes.md) >/dev/null 2>&1
 stop "$R" "$(payload "$S" "$R" false "done" "$NOTASKS")"
 expect BLOCK "C7 with a turn record, evidence cannot override code git sees changed" "real_change.py"
 
@@ -315,7 +316,7 @@ ln -s "$(command -v git)" "$NB/git"; ln -s "$(command -v python3)" "$NB/python3"
 R="$(mkrepo)"; S="c11-$$"
 printf 'x = 1\n' > "$R/someone_elses.py"
 printf 'edited\n' >> "$R/notes.md"
-(cd "$R" && python3 "$SR" write-evidence --changed-file notes.md) >/dev/null 2>&1
+(cd "$R" && CLAUDE_CODE_SESSION_ID="$S" python3 "$SR" write-evidence --changed-file notes.md) >/dev/null 2>&1
 nobash_stop() {  # like stop(), with no shell on PATH
   OUT="$(printf '%s' "$2" | (cd "$1" && env -i HOME="$HOME" TMPDIR="$TMPDIR" PATH="$NB" "$NB/python3" "$SR") 2>&1)"; RC=$?
   VERDICT="$(printf '%s' "$OUT" | python3 -c '
@@ -332,14 +333,61 @@ print("BLOCK" if isinstance(d, dict) and d.get("decision") == "block" else "ALLO
 }
 nobash_stop "$R" "$(payload "$S" "$R" false "done" "$NOTASKS")"
 expect ALLOW "C11 with no bash on PATH, a valid evidence file is accepted" "evidence accepted"
-python3 - "$R/.loopkit/turn-evidence.json" <<'PY'
+python3 - "$R/.loopkit/turn-evidence.json" "${HEAD_NOW:-x}" "$S" <<'PY'
 import json, sys, time
-json.dump({"version": 1, "kind": "no-code-change", "head": "0" * 40,
+json.dump({"version": 1, "kind": "no-code-change", "session_id": sys.argv[3], "head": "0" * 40,
            "written_at": time.time(), "command": "git status --porcelain",
            "changed_files": ["notes.md"]}, open(sys.argv[1], "w"))
 PY
 nobash_stop "$R" "$(payload "$S" "$R" false "done" "$NOTASKS")"
 expect BLOCK "C11 with no bash on PATH, stale evidence is still refused" "someone_elses.py"
+
+echo "== C12 a malformed or foreign evidence file never skips the judge, and a crash never frees a first stop"
+# Review of b739184: NaN was accepted and never went stale; Infinity crashed the
+# hook, which then allowed the stop. Both skipped the judge on the FIRST stop.
+R="$(mkrepo)"; S="c12-$$"                       # no turn record: tree scope
+printf 'print("edited in turn")\n' > "$R/app.py"
+HEAD_NOW="$(git -C "$R" rev-parse HEAD)"
+ev_with() {  # <python expression for written_at> [session]
+  python3 - "$R/.loopkit/turn-evidence.json" "$HEAD_NOW" "${2:-$S}" "$1" <<'PY'
+import json, sys, time
+w = eval(sys.argv[4], {"time": time, "float": float})
+json.dump({"version": 1, "kind": "no-code-change", "session_id": sys.argv[3],
+           "head": sys.argv[2], "written_at": w, "command": "git status --porcelain",
+           "changed_files": []}, open(sys.argv[1], "w"))
+PY
+}
+calls_before="$(judge_calls)"
+ev_with 'float("nan")'
+stop "$R" "$(payload "$S" "$R" false "done" "$NOTASKS")"
+expect BLOCK "C12 written_at NaN is refused and the judge runs" "not a finite number"
+ev_with 'float("inf")'
+stop "$R" "$(payload "$S" "$R" false "done" "$NOTASKS")"
+expect BLOCK "C12 written_at Infinity is refused, not a crash" "not a finite number"
+ev_with 'float("-inf")'
+stop "$R" "$(payload "$S" "$R" false "done" "$NOTASKS")"
+expect BLOCK "C12 written_at -Infinity is refused, not a crash" "not a finite number"
+ev_with '"soon"'
+stop "$R" "$(payload "$S" "$R" false "done" "$NOTASKS")"
+expect BLOCK "C12 a string written_at is refused" "no numeric written_at"
+ev_with 'time.time() + 10 * 365 * 86400'
+stop "$R" "$(payload "$S" "$R" false "done" "$NOTASKS")"
+expect BLOCK "C12 a far-future written_at is refused" "in the future"
+[ "$(judge_calls)" -ge $((calls_before + 5)) ] && ok "C12 the judge ran on every malformed-evidence stop" \
+  || bad "C12 the judge ran on every malformed-evidence stop"
+ev_with 'time.time()' "some-other-session"
+stop "$R" "$(payload "$S" "$R" false "done" "$NOTASKS")"
+expect BLOCK "C12 an evidence file written for another session is refused" "another session"
+ev_with 'time.time()'
+stop "$R" "$(payload "$S" "$R" false "done" "$NOTASKS")"
+expect ALLOW "C12 control: the same file for this session is accepted" "evidence accepted"
+(cd "$R" && python3 "$SR" write-evidence --changed-file notes.md) >/dev/null 2>&1; we_rc=$?
+[ "$we_rc" != 0 ] && ok "C12 write-evidence refuses to write without a session id" \
+  || bad "C12 write-evidence refuses to write without a session id"
+LOOPKIT_STOP_REVIEW_FAULT=1 stop "$R" "$(payload "$S" "$R" false "done" "$NOTASKS")"
+expect BLOCK "C12 an internal error on the first stop blocks once" "internal error"
+LOOPKIT_STOP_REVIEW_FAULT=1 stop "$R" "$(payload "$S" "$R" true "done" "$NOTASKS")"
+expect ALLOW "C12 an internal error on a second firing allows" "internal error"
 
 echo "== C10 fail-open on junk, and the wiring"
 OUT="$(printf 'not json at all' | (cd "$SCR" && python3 "$SR") 2>&1)"; RC=$?
