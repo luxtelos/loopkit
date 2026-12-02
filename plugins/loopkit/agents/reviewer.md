@@ -16,7 +16,10 @@ once in a row, so it cannot hold work back on its own; your verdict is what
 decides the work. And
 nobody, you included, can merge or approve: the `gh-pr-merge` and
 `gh-pr-approve` patterns in `hooks/block_dangerous.py` refuse `gh pr merge` and
-`gh pr review --approve`.
+`gh pr review --approve`, on Bash and through MCP shell tools, and
+`hooks/block_mcp_merge_approve.py` refuses merge-, auto-merge- and
+approve-shaped MCP calls (`merge_pull_request`, auto-merge on, a review with
+event APPROVE, a vote above 0). Post your verdict as a COMMENT review; that stays allowed.
 
 Check those mechanisms rather than trusting this paragraph. An enforcement
 claim you cannot verify is how "hook-enforced" outlives the hook.

@@ -6,7 +6,7 @@
 #   inbox/needs-human.md
 #   specs/                       (empty; the spec-writer skill fills it)
 #   constitution.md FILES.md TOOLS.md COMMANDS.md docs/MUTATION_POLICY.md
-#   .loopkit/{scopes.json,citations.json,block-patterns.txt,block-disabled.txt,protected.txt,config.env.example}
+#   .loopkit/{scopes.json,citations.json,block-patterns.txt,block-disabled.txt,protected.txt,ask-rules.txt,config.env.example}
 #   .gitignore / .prettierignore lines, each written ONCE and then left alone
 #   a "LoopKit standing rules" block appended to CLAUDE.md (marker-guarded)
 #
@@ -59,6 +59,7 @@ mkdir_p docs
 mkdir_p .loopkit
 
 put triage.md                  state/triage.md
+put owner-asks.md              state/owner-asks.md
 put known-test-failures.txt    state/known-test-failures.txt
 put needs-human.md             inbox/needs-human.md
 put constitution.template.md   constitution.md
@@ -69,6 +70,8 @@ put MUTATION_POLICY.md         docs/MUTATION_POLICY.md
 put loopkit/scopes.json        .loopkit/scopes.json
 put loopkit/citations.json     .loopkit/citations.json
 put loopkit/block-patterns.txt .loopkit/block-patterns.txt
+put loopkit/ask-rules.txt .loopkit/ask-rules.txt
+put loopkit/cause-words.txt .loopkit/cause-words.txt
 put loopkit/block-disabled.txt .loopkit/block-disabled.txt
 put loopkit/protected.txt      .loopkit/protected.txt
 put loopkit/test-globs.txt     .loopkit/test-globs.txt
@@ -186,4 +189,4 @@ echo "  3. Seed the test baseline once:  bash \"$PLUGIN_ROOT/scripts/test-regres
 echo "  4. Find work:                    /loopkit:morning-triage   (or bash \"$PLUGIN_ROOT/scripts/morning-triage.sh\")"
 echo "  5. Tick:                         /loop work the loopkit backlog"
 echo
-echo "Guards active from the next tool call: block_dangerous, protect_governance (constitution.md, specs/), require_contracts."
+echo "Guards active from the next tool call: block_dangerous, block_mcp_merge_approve, protect_governance (constitution.md, specs/), require_contracts."

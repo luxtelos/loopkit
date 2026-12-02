@@ -1,5 +1,5 @@
 {
-  "$comment": "LoopKit hook wiring. Every command hook is fail-open except the ones meant to block: require_contracts (gate), block_dangerous, require_commit_lock, protect_governance, protect_tests, require_recall (gate), and the two Stop hooks (stop_gate.sh runs the tests; stop_review.py decides the review deterministically and blocks at most once per chain, see its header). Exit 2 blocks; anything else allows. count_approvals never decides a permission \u2014 exit 0 with no output is the normal prompt. offload_rewrite returns updatedInput for a Bash command matching .loopkit/offload-patterns.txt; it never decides a permission and is passive without that file.",
+  "$comment": "LoopKit hook wiring. Every command hook is fail-open except the ones meant to block: require_contracts (gate), block_dangerous (on Bash AND on MCP tools: it reads the command an MCP tool would run, so a shell line typed through a terminal-style MCP tool meets the same rules), block_mcp_merge_approve (merge-, auto-merge- and approve-shaped MCP tool names and parameters, on the code-review surface, refused unless the exact name is pinned safe), require_commit_lock, protect_governance, protect_tests, require_recall (gate), require_ask_context (the ask gate, on Stop and on chat-post MCP tools; passive until .loopkit/ask-rules.txt exists), require_cause_proof (a named cause carries Proof: or Guess:; passive until .loopkit/cause-words.txt exists), no_repeat_tail (an open question is asked once per silence; same opt-in as the ask gate), and the Stop gate and stop review (stop_gate.sh runs the tests; stop_review.py runs the model judge itself and blocks at most once per chain, see its header). Exit 2 blocks; anything else allows. count_approvals never decides a permission \u2014 exit 0 with no output is the normal prompt. offload_rewrite returns updatedInput for a Bash command matching .loopkit/offload-patterns.txt; it never decides a permission and is passive without that file.",
   "hooks": {
     "SessionStart": [
       {
@@ -46,11 +46,20 @@
         ]
       },
       {
-        "matcher": "Bash",
+        "matcher": "Bash|mcp__.*",
         "hooks": [
           {
             "type": "command",
             "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/block_dangerous.py\""
+          }
+        ]
+      },
+      {
+        "matcher": "mcp__.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/block_mcp_merge_approve.py\""
           }
         ]
       },
@@ -96,6 +105,19 @@
           {
             "type": "command",
             "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/require_recall.py\" gate"
+          }
+        ]
+      },
+      {
+        "matcher": "mcp__.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/require_ask_context.py\" tool"
+          },
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/require_cause_proof.py\" tool"
           }
         ]
       }
@@ -163,6 +185,18 @@
     "Stop": [
       {
         "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/require_ask_context.py\""
+          },
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/require_cause_proof.py\""
+          },
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/no_repeat_tail.py\""
+          },
           {
             "type": "command",
             "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/stop_gate.sh\"",
