@@ -13,6 +13,22 @@
   A checker that cannot read its source must fail, not report quietly.
   End-to-end pin in `test_loop_scan.py` (stub `gh` that exits 1).
 
+### Added (standing rules + shipped block-pattern defaults)
+
+- **Two standing rules in the init snippet (and this repo's own CLAUDE.md):**
+  a general, durable file carries no real person, firm or client name (made-up
+  names only; the real mapping lives in a dated state/ or incident note —
+  owner ruling 2026-12-02), and a checker that cannot read its source reports
+  failure, never "clean" (non-zero first; an unknown exit is never a pass).
+- **Two active defaults in the shipped `block-patterns.txt`:**
+  `print-secret-var` (echo/printf of a `$…SECRET/TOKEN/API_KEY/PAT…` variable,
+  and `printenv` of one — the value lands in the transcript, which is the
+  same burn as pasting it) and `env-dump` (a bare `env`/`printenv` prints
+  every secret the process holds). Deliberately EXTRAS, not built-ins: the
+  built-in suite pins `echo $VAR` idioms as must-allow for bare projects, and
+  that stays; a project that gets these from `/loopkit:init` can switch each
+  off by name. Cases ride in `test_block_dangerous.py`.
+
 ### Added (with the ask gate: the message-side guards)
 
 - **`require_cause_proof.py`** — a turn-ending message or chat post that
