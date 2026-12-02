@@ -13,6 +13,25 @@
   A checker that cannot read its source must fail, not report quietly.
   End-to-end pin in `test_loop_scan.py` (stub `gh` that exits 1).
 
+### Added (with the ask gate: the message-side guards)
+
+- **`require_cause_proof.py`** — a turn-ending message or chat post that
+  names a cause ("root cause", "caused by", "failed because" ...) must carry
+  a `Proof:` line or a `Guess:` label. About 30 of the 91 retrospective
+  mistakes were a guess said as a fact and retracted later; the reader must
+  be able to tell evidence from belief. Passive until
+  `.loopkit/cause-words.txt` exists; kill switch `cause-proof`.
+- **`no_repeat_tail.py`** — a question already on the table is not asked
+  again while no human has spoken; the gate prescribes the one-line
+  "N question(s) still open" tail instead. One question once appeared in
+  about 200 messages in 14 hours of owner silence. Shares the ask gate's
+  opt-in; kill switch `no-repeat`.
+- **The owner-asks ledger** — `state/owner-asks.md` (template laid down by
+  `/loopkit:init`) holds one row per owner ask; `check-owner-asks.py` flags
+  any OPEN ask without a testable `wake_when`, and `loop-next.sh` runs it at
+  the top of every tick, so a parked ask is re-read instead of lost (one sat
+  five days as a row nothing re-read).
+
 ### Added
 
 - **The ask gate: `require_ask_context.py`.** A downstream 7-day

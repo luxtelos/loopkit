@@ -140,13 +140,14 @@ done
 node --check "$P/skills/run-state-model/driver.mjs" && ok "node --check driver.mjs" || fail "driver.mjs syntax"
 
 echo "== hook tests"
-for t in test_block_dangerous test_block_dangerous_mcp test_block_mcp_merge_approve test_mcp_guard_mutants test_loop_doctrine test_protect_governance test_require_commit_lock test_require_recall test_require_ask_context; do
+for t in test_block_dangerous test_block_dangerous_mcp test_block_mcp_merge_approve test_mcp_guard_mutants test_loop_doctrine test_protect_governance test_require_commit_lock test_require_recall test_require_ask_context test_require_cause_proof test_no_repeat_tail; do
   expect_rc 0 "$t" python3 "$P/hooks/$t.py"
 done
 
 echo "== script tests"
 expect_rc 0 "test_loop_next_pick" python3 "$P/scripts/test_loop_next_pick.py"
 expect_rc 0 "test_loop_scan" python3 "$P/scripts/test_loop_scan.py"
+expect_rc 0 "test_check_owner_asks" python3 "$P/scripts/test_check_owner_asks.py"
 expect_rc 0 "test_inbox_to_triage" python3 "$P/scripts/test_inbox_to_triage.py"
 # Carries its own CONTROL: it reproduces the 2026-09-07 index-sweep first, so
 # the locked case is measured against a race that demonstrably still bites.

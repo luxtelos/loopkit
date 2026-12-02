@@ -59,6 +59,7 @@ mkdir_p docs
 mkdir_p .loopkit
 
 put triage.md                  state/triage.md
+put owner-asks.md              state/owner-asks.md
 put known-test-failures.txt    state/known-test-failures.txt
 put needs-human.md             inbox/needs-human.md
 put constitution.template.md   constitution.md
@@ -70,6 +71,7 @@ put loopkit/scopes.json        .loopkit/scopes.json
 put loopkit/citations.json     .loopkit/citations.json
 put loopkit/block-patterns.txt .loopkit/block-patterns.txt
 put loopkit/ask-rules.txt .loopkit/ask-rules.txt
+put loopkit/cause-words.txt .loopkit/cause-words.txt
 put loopkit/block-disabled.txt .loopkit/block-disabled.txt
 put loopkit/protected.txt      .loopkit/protected.txt
 put loopkit/test-globs.txt     .loopkit/test-globs.txt
