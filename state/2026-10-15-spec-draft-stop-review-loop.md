@@ -70,6 +70,11 @@ BLOCKS once with the error as the reason; with stop_hook_active it allows.
    undecodable path, a corrupt index, or no git on PATH), THEN on the first
    stop of a chain the hook SHALL block once with the reason and record it;
    it SHALL NOT read the failure as "no code changed". (Review of 4c55432.)
+   This covers git failing to FIND the checkout too (a timeout, `rev-parse`
+   exiting non-zero while a .git exists at or above the directory, a corrupt
+   .git/HEAD, a broken nested repo git skips for its parent). Only no .git at
+   or above the directory, and no timeout, is "not a git checkout".
+   (Review of 1370c27.)
 10. The control: no background work, no earlier block, real code changed this
     turn, no evidence → refused.
 

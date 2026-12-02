@@ -135,6 +135,12 @@ check "MUT-SCOPE-UNKNOWN: git failing to list the changes reads as no code chang
 mutate "$HOOK" 'if shutil.which("git") is None and payload.get("stop_hook_active") is not True:  # MUT-GIT-MISSING' 'if False:  # MUT-GIT-MISSING'
 check "MUT-GIT-MISSING: no git on PATH reads as not a git checkout" "C13 no git on PATH: the first stop blocks once"
 
+mutate "$HOOK" 'if timed_out or marker is not None:  # MUT-ROOT-FAIL' 'if False:  # MUT-ROOT-FAIL'
+check "MUT-ROOT-FAIL: git failing to find the root reads as not a git checkout" "C14 git rev-parse exits 128 (dubious ownership): the first stop blocks once"
+
+mutate "$HOOK" 'if not env_set and marker is not None and top in marker.parents:  # MUT-ROOT-SKIPPED' 'if False:  # MUT-ROOT-SKIPPED'
+check "MUT-ROOT-SKIPPED: a broken nested repo is judged as part of its parent" "C14 a corrupt .git/HEAD inside a parent repo: the first stop blocks once"
+
 mutate "$WIRING" 'stop_review.py\" turn-start' 'stop_review.py\" turn-begin'
 check "MUT-WIRING: turn-start not wired" "C10 Stop is decided by a command hook and turn-start is wired"
 

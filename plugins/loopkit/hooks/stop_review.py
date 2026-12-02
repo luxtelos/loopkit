@@ -42,7 +42,11 @@ THE LADDER (first match wins)
   2a. (checked BEFORE the waiting pass) git cannot list the changes (non-zero exit, timeout past
      LOOPKIT_GIT_TIMEOUT seconds, default 30, an undecodable path, a corrupt
      index, or no git on PATH) → BLOCK once on the first stop, with the reason,
-     recorded in the ticks ledger. Never read as "no code changed".
+     recorded in the ticks ledger. Never read as "no code changed". The same
+     holds when git fails to FIND the checkout: a hung `git rev-parse`, one
+     exiting 128 ("dubious ownership"), a corrupt .git/HEAD, or git skipping an
+     unreadable nested repo for its parent. Only a directory with no .git at
+     or above it (and no timeout) is "not a git checkout" and allows silently.
   3. No code file changed this turn → ALLOW, silently.
   4. No turn record (scope fell back to the whole working tree) and a valid
      `.loopkit/turn-evidence.json` → ALLOW. The evidence is the main session's
@@ -151,14 +155,68 @@ def git(root, *args, stdin=None):
         return 1, ""
 
 
-def resolve_root(payload):
+def git_marker(start):
+    """The nearest directory at or above start that holds a .git (dir or file), or None."""
+    try:
+        p = Path(start).resolve()
+    except Exception:
+        return None
+    for d in (p, *p.parents):
+        try:
+            if os.path.lexists(d / ".git"):
+                return d
+        except OSError:
+            continue
+    return None
+
+
+def locate_root(payload):
+    """(root, None) in a checkout; (None, None) when there is no checkout at all;
+    (where, why) when there IS a checkout and git failed to find it.
+
+    "Not a git checkout" is only true when no .git sits at or above the
+    directory AND git did not time out. A hung git, `rev-parse` exiting 128 (as
+    "dubious ownership" does) or a corrupt .git/HEAD are git failing, not the
+    absence of a repo: the caller blocks the first stop once and records it.
+    A missing git binary is left to the caller (it has its own message).
+    """
     for cand in (payload.get("cwd"), os.environ.get("CLAUDE_PROJECT_DIR"), os.getcwd()):
         if not cand or not isinstance(cand, str):
             continue
-        rc, out = git(cand, "rev-parse", "--show-toplevel")
-        if rc == 0 and out.strip():
-            return Path(out.strip()).resolve()
-    return None
+        timed_out, why = False, None
+        try:
+            p = subprocess.run(["git", "-C", cand, "rev-parse", "--show-toplevel"],
+                               capture_output=True, text=True, timeout=git_timeout())
+        except subprocess.TimeoutExpired:
+            timed_out, why = True, f"finding the checkout root timed out after {git_timeout()}s"
+        except FileNotFoundError:
+            continue  # no git on PATH: the caller says so
+        except Exception as e:
+            why = f"finding the checkout root failed ({type(e).__name__})"
+        else:
+            out = p.stdout.strip()
+            if p.returncode == 0 and out:
+                top = Path(out).resolve()
+                marker = git_marker(cand)
+                env_set = os.environ.get("GIT_DIR") or os.environ.get("GIT_WORK_TREE")
+                if not env_set and marker is not None and top in marker.parents:  # MUT-ROOT-SKIPPED
+                    # git walked past a .git it could not read and answered with a
+                    # parent repo, where the broken one is just an untracked dir.
+                    return marker, ("git could not list this turn's changes: git skipped the "
+                                    "unreadable repository here and answered for a parent one")
+                return top, None
+            err = (p.stderr.strip().splitlines() or ["no output"])[0][:200]
+            why = f"finding the checkout root failed (git rev-parse exited {p.returncode}: {err})"
+        marker = git_marker(cand)
+        if timed_out or marker is not None:  # MUT-ROOT-FAIL
+            return marker, f"git could not list this turn's changes: {why}"
+    return None, None
+
+
+def resolve_root(payload):
+    """The checkout root, or None when there is none OR git failed to find it."""
+    root, why = locate_root(payload)
+    return None if why else root
 
 
 def current_head(root):
@@ -444,6 +502,11 @@ def review_reason(payload, facts, live, said_waiting):
     return "\n".join(lines)
 
 
+def unknown_scope(why):
+    return {"scope": "unknown", "code_files": None, "evidence": ("absent", "not consulted"),
+            "scope_error": why}
+
+
 def gather_facts(payload, root, now):
     globs = code_globs(root)
     key = session_key(payload, root)
@@ -459,10 +522,9 @@ def gather_facts(payload, root, now):
         # git could not answer (non-zero exit, timeout, a path it cannot decode,
         # a corrupt index). That is NOT "no code changed": the caller blocks the
         # first stop once and records why.
-        return {"scope": "unknown", "code_files": None, "evidence": ("absent", "not consulted"),
-                "scope_error": ("git could not list this turn's changes (git status failed, "
-                                f"timed out after {git_timeout()}s, or returned a path it could "
-                                "not decode)")}
+        return unknown_scope("git could not list this turn's changes (git status failed, "
+                             f"timed out after {git_timeout()}s, or returned a path it could "
+                             "not decode)")
     code = [f for f in files if is_code(f, globs)]
     try:
         max_age = int(os.environ.get("LOOPKIT_EVIDENCE_MAX_AGE", DEFAULT_MAX_AGE))
@@ -579,7 +641,7 @@ def run_judge(root, payload, facts):
 
 def record(root, firing, verdict, text):
     """The ticks ledger is memory, not a control: a failure here changes nothing."""
-    if not (root / "state").is_dir():
+    if root is None or not (root / "state").is_dir():
         return
     try:
         subprocess.run([sys.executable, str(PLUGIN_ROOT / "scripts" / "ticks.py"), "append",
@@ -617,8 +679,8 @@ def stop_main(raw):
         return 0
     if os.environ.get("LOOPKIT_STOP_REVIEW_FAULT") == "1":
         raise RuntimeError("fault injected by LOOPKIT_STOP_REVIEW_FAULT (tests only)")
-    root = resolve_root(payload)
-    if root is None:
+    root, root_error = locate_root(payload)
+    if root_error is None and root is None:
         if shutil.which("git") is None and payload.get("stop_hook_active") is not True:  # MUT-GIT-MISSING
             emit("BLOCK", "LOOPKIT stop review: git is not on PATH, so this turn's changes "
                           "cannot be listed. Nothing was judged, so this first stop is blocked "
@@ -626,7 +688,9 @@ def stop_main(raw):
             return 0
         emit("ALLOW_QUIET", "not a git checkout")
         return 0
-    facts = gather_facts(payload, root, time.time())
+    # A checkout git failed to find takes the same road as one whose changes
+    # git failed to list: scope unknown, block the first stop once, record it.
+    facts = unknown_scope(root_error) if root_error else gather_facts(payload, root, time.time())
     verdict, message = decide(payload, facts)
     if facts["scope"] == "unknown":
         record(root, "second" if verdict == "SECOND" else "first", "SCOPE-ERROR",

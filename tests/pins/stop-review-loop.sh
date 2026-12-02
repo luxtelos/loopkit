@@ -441,6 +441,65 @@ else
   bad "C13 no git on PATH: the first stop blocks once :: rc=$RC $(printf '%s' "$OUT" | cut -c1-160)"
 fi
 
+echo "== C14 when git cannot even find the checkout root, the first stop blocks once"
+# Review of 1370c27: resolve_root read ANY git failure while finding the root
+# as "not a git checkout" and let the first stop through silently, with no
+# message and nothing recorded: a hung git, `git rev-parse` exiting 128 (as
+# "dubious ownership" does), and a real corrupt .git/HEAD. Only a directory
+# with no .git anywhere above it, and no timeout, is "not a git checkout".
+GS2="$SCR/git-shims2"; mkdir -p "$GS2/hang" "$GS2/revparse"
+cat > "$GS2/hang/git" <<'SHIM'
+#!/usr/bin/env bash
+exec sleep 30
+SHIM
+cat > "$GS2/revparse/git" <<SHIM
+#!/usr/bin/env bash
+for a in "\$@"; do [ "\$a" = rev-parse ] && { echo "fatal: detected dubious ownership in repository" >&2; exit 128; }; done
+exec "$REAL_GIT" "\$@"
+SHIM
+chmod +x "$GS2/hang/git" "$GS2/revparse/git"
+
+R="$(mkrepo)"; S="c14-$$"; mkdir -p "$R/state"
+turn_start "$S" "$R"
+printf 'print("edited in turn")\n' > "$R/app.py"
+calls_before="$(judge_calls)"
+LOOPKIT_GIT_TIMEOUT=2 PATH="$GS2/hang:$PATH" stop "$R" "$(payload "$S" "$R" false "done" "$NOTASKS")"
+expect BLOCK "C14 every git command hangs: the first stop blocks once" "could not list"
+grep -q 'checkout root timed out' "$R/state/ticks.jsonl" 2>/dev/null \
+  && ok "C14 the hung git is recorded in the ticks ledger" \
+  || bad "C14 the hung git is recorded in the ticks ledger"
+LOOPKIT_GIT_TIMEOUT=2 PATH="$GS2/hang:$PATH" stop "$R" "$(payload "$S" "$R" true "done" "$NOTASKS")"
+expect ALLOW "C14 every git command hangs, second firing: allows and says why" "could not be listed"
+PATH="$GS2/revparse:$PATH" stop "$R" "$(payload "$S" "$R" false "done" "$NOTASKS")"
+expect BLOCK "C14 git rev-parse exits 128 (dubious ownership): the first stop blocks once" "dubious ownership"
+[ "$(judge_calls)" = "$calls_before" ] && ok "C14 no judge is run when the root cannot be found" \
+  || bad "C14 no judge is run when the root cannot be found"
+
+R="$(mkrepo)"; S="c14b-$$"; mkdir -p "$R/state"
+turn_start "$S" "$R"
+printf 'print("edited in turn")\n' > "$R/app.py"
+printf 'garbage\n' > "$R/.git/HEAD"
+stop "$R" "$(payload "$S" "$R" false "done" "$NOTASKS")"
+expect BLOCK "C14 a corrupt .git/HEAD: the first stop blocks once" "could not list"
+grep -q '"result": "SCOPE-ERROR"' "$R/state/ticks.jsonl" 2>/dev/null \
+  && ok "C14 the corrupt .git/HEAD is recorded in the ticks ledger" \
+  || bad "C14 the corrupt .git/HEAD is recorded in the ticks ledger"
+
+# A broken repo nested inside a healthy one: git skips the broken .git and
+# answers with the PARENT's root, where the nested dir is only an untracked
+# directory and so "no code". That is the same silent pass one level up.
+R="$(mkrepo)"; S="c14c-$$"
+N="$R/inner"; mkdir -p "$N" && (cd "$N" && git init -q . && printf 'print(2)\n' > lib.py) >/dev/null 2>&1
+printf 'garbage\n' > "$N/.git/HEAD"
+stop "$N" "$(payload "$S" "$N" false "done" "$NOTASKS")"
+expect BLOCK "C14 a corrupt .git/HEAD inside a parent repo: the first stop blocks once" "could not list"
+
+# The control: a plain directory with no .git anywhere above it stays quiet.
+PLAIN="$(mktemp -d "$SCR/plain.XXXXXX")"; printf 'print(3)\n' > "$PLAIN/x.py"
+stop "$PLAIN" "$(payload "c14d-$$" "$PLAIN" false "done" "$NOTASKS")"
+if [ "$VERDICT" = ALLOW ] && [ -z "$OUT" ]; then ok "C14 control: a directory that is not a checkout allows quietly"
+else bad "C14 control: a directory that is not a checkout allows quietly (verdict=$VERDICT) :: $(printf '%s' "$OUT" | cut -c1-160)"; fi
+
 echo "== C10 fail-open on junk, and the wiring"
 OUT="$(printf 'not json at all' | (cd "$SCR" && python3 "$SR") 2>&1)"; RC=$?
 if [ "$RC" = 0 ] && ! printf '%s' "$OUT" | grep -q '"decision": *"block"'; then
