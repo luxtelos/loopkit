@@ -86,5 +86,39 @@ check("picks only the ready one out of a mixed set",
           pr(12, ci=["SUCCESS"]),
       ]), [10])
 
+print("\nscan_failure_banner — a scan that cannot read must say so, first:")
+check("no failures, no banner", ls.scan_failure_banner([]), "")
+_b = ls.scan_failure_banner(["PRs"])
+check("banner names the unreadable source", "PRs" in _b, True)
+check("banner is the report's first words", _b.startswith("SCAN FAILED TO READ"), True)
+check("banner refuses the all-clear reading", "all clear" in _b, True)
+_b2 = ls.scan_failure_banner(["PRs", "issues (loopkit)"])
+check("banner carries every unreadable source", "issues (loopkit)" in _b2, True)
+
+# The regression that motivated this block, pinned end to end: with gh
+# unreachable the scan used to print its failure mid-report and exit 0, so
+# tick logs said "[scan exit 0]" and the line was read as "no change".
+print("\nend-to-end: gh unreachable -> first line admits it, exit 2:")
+import os
+import subprocess
+import tempfile
+
+with tempfile.TemporaryDirectory() as _td:
+    _gh = Path(_td) / "gh"
+    _gh.write_text("#!/bin/sh\nexit 1\n")
+    _gh.chmod(0o755)
+    _env = dict(os.environ)
+    _env["PATH"] = f"{_td}:{_env.get('PATH', '')}"
+    _env["LOOPKIT_REPO"] = "example/repo"
+    _p = subprocess.run(
+        [sys.executable, str(HERE / "loop-scan.py"), "--prs-only"],
+        capture_output=True, text=True, env=_env, timeout=60,
+    )
+    _first = (_p.stdout.splitlines() or [""])[0]
+    check("exit code is 2, not 0", _p.returncode, 2)
+    check("first line admits the failure", _first.startswith("SCAN FAILED TO READ"), True)
+    check("trailer says INCOMPLETE, not done", "SCAN: INCOMPLETE" in _p.stdout, True)
+    check("the old all-clear trailer is gone", "SCAN: done" in _p.stdout, False)
+
 print("\n" + ("ALL PASS" if fails == 0 else f"{fails} FAILURE(S)"))
 sys.exit(1 if fails else 0)

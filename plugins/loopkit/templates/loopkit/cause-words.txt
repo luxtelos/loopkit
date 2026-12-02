@@ -1,0 +1,7 @@
+# .loopkit/cause-words.txt — turns on require_cause_proof.py.
+#
+# The hook blocks a turn-ending message or chat post that NAMES A CAUSE
+# ("root cause", "the cause is", "caused by", "failed because", "the reason
+# is") without carrying a "Proof:" line or a "Guess:" label. Built-in
+# patterns live in the hook; lines here only ADD regexes, one per line.
+# Delete this file, or add `cause-proof` to block-disabled.txt, to turn off.

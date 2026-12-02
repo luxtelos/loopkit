@@ -152,13 +152,14 @@ done
 node --check "$P/skills/run-state-model/driver.mjs" && ok "node --check driver.mjs" || fail "driver.mjs syntax"
 
 echo "== hook tests"
-for t in test_block_dangerous test_block_dangerous_mcp test_block_mcp_merge_approve test_mcp_guard_mutants test_loop_doctrine test_protect_governance test_require_commit_lock test_require_recall; do
+for t in test_block_dangerous test_block_dangerous_mcp test_block_mcp_merge_approve test_mcp_guard_mutants test_loop_doctrine test_protect_governance test_require_commit_lock test_require_recall test_require_ask_context test_require_cause_proof test_no_repeat_tail; do
   expect_rc 0 "$t" python3 "$P/hooks/$t.py"
 done
 
 echo "== script tests"
 expect_rc 0 "test_loop_next_pick" python3 "$P/scripts/test_loop_next_pick.py"
 expect_rc 0 "test_loop_scan" python3 "$P/scripts/test_loop_scan.py"
+expect_rc 0 "test_check_owner_asks" python3 "$P/scripts/test_check_owner_asks.py"
 expect_rc 0 "test_inbox_to_triage" python3 "$P/scripts/test_inbox_to_triage.py"
 # Carries its own CONTROL: it reproduces the 2026-09-07 index-sweep first, so
 # the locked case is measured against a race that demonstrably still bites.
@@ -176,6 +177,7 @@ expect_rc 0 "init (second run, idempotent)" bash "$P/scripts/loopkit-init.sh" --
 n="$(grep -c 'loopkit:begin' "$T/CLAUDE.md")"; [ "$n" = 1 ] && ok "CLAUDE.md block appended exactly once" || fail "CLAUDE.md block count=$n"
 grep -qxF '.loopkit/config.env' "$T/.gitignore" && ok ".gitignore ignores config.env" || fail ".gitignore"
 grep -qxF '.loopkit/driver.lock' "$T/.gitignore" && ok ".gitignore ignores the driver lock" || fail "driver.lock not ignored"
+grep -qxF '.loopkit/turn-evidence.json' "$T/.gitignore" && ok ".gitignore ignores the stop review's evidence file" || fail "turn-evidence.json not ignored"
 
 # An ignore line init added once is init's LAST word on it. A project that
 # deletes the line and keeps the marker has decided; the old check ("is the
@@ -316,6 +318,52 @@ printf '# CLAUDE.md\nSee `app.ts:1` and `app.ts:9`.\n' > "$T/CLAUDE.md"
 expect_rc 1 "citations: a line past EOF fails" python3 "$P/scripts/check-citations.py" --root "$T"
 printf '# CLAUDE.md\nSee `app.ts:1`.\n' > "$T/CLAUDE.md"
 expect_rc 0 "citations: a real line passes" python3 "$P/scripts/check-citations.py" --root "$T"
+
+# ── a pin must bind the LINE it names, not the SET of cited lines ──────────
+# Until 2026-09-08, pass 2 of the citation gate was `any(...)` over EVERY
+# citation of that path in that document. So a pin over a multiply-cited file
+# asserted only that SOME citation in the document landed on a matching line —
+# never that the sentence making the claim did. Measured on this repo before
+# the fix: rotating all 16 `triage_state.py` citations in the M2 spec onto each
+# other's lines (every citation wrong, the cited SET unchanged) still printed
+# "PASS — every citation points at what it claims", and 12 of the 15 pins were
+# non-binding. Nothing in the repo was wrong; the tripwire was absent, which is
+# the defect class this project hunts hardest.
+#
+# The five cases below ARE that missing tripwire, and they are the reason the
+# 5th pin element exists. Each was run against the pre-fix script first: cases
+# 1, 3 and 5 passed it, which is the bug.
+echo "== citations: a pin binds one line, not the set of cited lines"
+PT="$(mktemp -d "${TMPDIR:-/tmp}/loopkit-pin.XXXXXX")"
+mkdir -p "$PT/.loopkit"
+printf 'alpha\nbeta\n' > "$PT/app.py"
+# Two claims, two citations of the same path. The blank run between them keeps
+# each citation outside the other's anchor window, which is why that window is
+# deliberately small.
+pin_doc() {  # $1 = line cited for alpha, $2 = line cited for beta
+  printf 'the alpha rule is enforced at `app.py:%s`\n\n\n\n\n\nthe beta rule is enforced at `app.py:%s`\n' \
+    "$1" "$2" > "$PT/CLAUDE.md"
+}
+pin_cfg() { printf '{"scanned": ["CLAUDE.md"], "pins": [%s]}\n' "$1" > "$PT/.loopkit/citations.json"; }
+
+pin_doc 1 2
+pin_cfg '["CLAUDE.md", "app.py", "^alpha$", "the alpha rule"]'
+expect_rc 1 "citations: an unanchored pin over a twice-cited path is REFUSED, not passed" \
+  python3 "$P/scripts/check-citations.py" --root "$PT"
+pin_cfg '["CLAUDE.md", "app.py", "^alpha$", "the alpha rule", "alpha rule is enforced"]'
+expect_rc 0 "citations: an anchored pin passes while its own citation is right" \
+  python3 "$P/scripts/check-citations.py" --root "$PT"
+# The rotation, minimised: both lines are still cited, each by the wrong sentence.
+pin_doc 2 1
+expect_rc 1 "citations: an anchored pin fails when the two citations are swapped" \
+  python3 "$P/scripts/check-citations.py" --root "$PT"
+pin_cfg '["CLAUDE.md", "app.py", "^alpha$", "the alpha rule", "*"]'
+expect_rc 0 'citations: "*" still means cited-somewhere, but has to be asked for' \
+  python3 "$P/scripts/check-citations.py" --root "$PT"
+pin_doc 1 2
+pin_cfg '["CLAUDE.md", "app.py", "^alpha$", "the alpha rule", "prose that is not there"]'
+expect_rc 1 "citations: an anchor matching nothing fails, never silently widens" \
+  python3 "$P/scripts/check-citations.py" --root "$PT"
 
 # A citation checker that finds nothing must not print PASS. It also must not
 # fail a project that legitimately cites no line numbers — so the verdict word
@@ -1189,6 +1237,22 @@ wt_out="$(bash "$REPO/tests/pins/stop-gate-worktree-root.sh" "$REPO" 2>&1)"; wt_
 printf '%s\n' "$wt_out" | grep -E '^  FAIL' || true
 [ "$wt_rc" = 0 ] && ok "session worktree is gated; unrelated CLAUDE_PROJECT_DIR skips" \
   || fail "worktree root: $(printf '%s' "$wt_out" | tail -1)"
+
+echo "== stop review: blocks once, lets a waiting session pause, judges only this turn"
+# The agent-type Stop hook this replaces blocked a session that was waiting on
+# background agents 30+ times until Claude Code overrode it. Every case drives
+# hooks/stop_review.py with a real Stop payload on stdin, in scratch repos.
+sr_out="$(bash "$REPO/tests/pins/stop-review-loop.sh" "$REPO" 2>&1)"; sr_rc=$?
+printf '%s\n' "$sr_out" | grep -E '^  FAIL' || true
+[ "$sr_rc" = 0 ] && ok "stop_hook_active, waiting, evidence, stale evidence, scope and the control all hold" \
+  || fail "stop review: $(printf '%s' "$sr_out" | tail -1)"
+# And every rule in it must be able to fail.
+srr_out="$(bash "$REPO/tests/pins/stop-review-prove-red.sh" "$REPO" 2>&1)"
+srr_n="$(printf '%s' "$srr_out" | grep -c 'RED, as required' || true)"
+srr_not="$(printf '%s' "$srr_out" | grep -c 'NOT RED\|BASELINE NOT GREEN\|TRACKED FILE CHANGED' || true)"
+printf '%s\n' "$srr_out" | grep -E 'NOT RED|BASELINE|TRACKED' || true
+[ "$srr_n" = 25 ] && [ "$srr_not" = 0 ] && ok "all twenty-five stop-review mutations are caught" \
+  || fail "stop-review mutations: $srr_n/25 red, $srr_not not red"
 
 echo "== remote gate runner: its verdict can be false"
 # `suite | grep | tail` then `echo "suite-rc=$?"` reported TAIL's status, so

@@ -6,7 +6,7 @@
 #   inbox/needs-human.md
 #   specs/                       (empty; the spec-writer skill fills it)
 #   constitution.md FILES.md TOOLS.md COMMANDS.md docs/MUTATION_POLICY.md
-#   .loopkit/{scopes.json,citations.json,block-patterns.txt,block-disabled.txt,protected.txt,config.env.example}
+#   .loopkit/{scopes.json,citations.json,block-patterns.txt,block-disabled.txt,protected.txt,ask-rules.txt,config.env.example}
 #   .gitignore / .prettierignore lines, each written ONCE and then left alone
 #   a "LoopKit standing rules" block appended to CLAUDE.md (marker-guarded)
 #
@@ -59,6 +59,7 @@ mkdir_p docs
 mkdir_p .loopkit
 
 put triage.md                  state/triage.md
+put owner-asks.md              state/owner-asks.md
 put known-test-failures.txt    state/known-test-failures.txt
 put needs-human.md             inbox/needs-human.md
 put constitution.template.md   constitution.md
@@ -69,6 +70,8 @@ put MUTATION_POLICY.md         docs/MUTATION_POLICY.md
 put loopkit/scopes.json        .loopkit/scopes.json
 put loopkit/citations.json     .loopkit/citations.json
 put loopkit/block-patterns.txt .loopkit/block-patterns.txt
+put loopkit/ask-rules.txt .loopkit/ask-rules.txt
+put loopkit/cause-words.txt .loopkit/cause-words.txt
 put loopkit/block-disabled.txt .loopkit/block-disabled.txt
 put loopkit/protected.txt      .loopkit/protected.txt
 put loopkit/test-globs.txt     .loopkit/test-globs.txt
@@ -132,6 +135,10 @@ ensure_ignore .gitignore '.loopkit/config.env' 'may hold a webhook URL'
 # publish one machine's process table and, worse, invite someone to "fix" a
 # conflict by deleting a lock another process is holding.
 ensure_ignore .gitignore '.loopkit/driver.lock' 'a live lock, never history'
+
+# The Stop review's evidence file is one turn's claim about one HEAD. It is
+# stale the moment HEAD moves, so as history it would only mislead.
+ensure_ignore .gitignore '.loopkit/turn-evidence.json' 'a claim about one turn and one HEAD, never history'
 
 # A formatter must never rewrite the queue. Prettier strips the spaces around
 # inline code in a table cell, which changes the `source` key, which makes
