@@ -454,7 +454,9 @@ def evaluate(root: Path, source: str, explicit: str | None = None,
 #
 #   1. ALLOWLIST. If <project>/.loopkit/approvers.txt exists (one name per
 #      line, `#` comments), the approver must be on it, case-insensitively.
-#      This is the strong form: the project names its humans explicitly.
+#      The project names its humans explicitly. Trusted only as committed
+#      (triage_state.uncommitted_config), so a change is a reviewable commit
+#      — visible, not prevented.
 #   2. NOT THE ACTOR. The approver may not equal LOOPKIT_AGENT, the identity
 #      of the agent running the command. An agent approving itself is the
 #      self-approval the constitution already forbids.
@@ -466,8 +468,8 @@ def evaluate(root: Path, source: str, explicit: str | None = None,
 # Rule 3 is a tripwire, not proof of humanity: it stops an agent writing its
 # own role, its model or its CI identity into the field, which is the failure
 # that actually happens. A determined agent can type a human-looking name;
-# that is why rule 1 exists and why the name is committed where a human reads
-# it. Projects that want the guarantee add approvers.txt.
+# that is why the name is committed where a human reads it, and why a project
+# may add approvers.txt (still only a reviewable commit away, not a lock).
 # ---------------------------------------------------------------------------
 
 APPROVERS_FILE = (".loopkit", "approvers.txt")

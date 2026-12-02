@@ -88,8 +88,10 @@ The gate cannot tell whether a `read:` happened, and it cannot tell a cached
 flag written up as a `data` read from a real row — it does not guess from the
 text. It makes you say what you read and where, so a reviewer can judge it.
 `read: TODO`, `TBD`, `?` and `...` are refused as placeholders.
-`.loopkit/sources.json` and `.loopkit/approvers.txt` count only as committed:
-edit them in a commit a reviewer sees, never mid-assessment. If a human
+`.loopkit/sources.json` and `.loopkit/approvers.txt` count only as committed;
+an edit or a deletion that is not committed is refused. A committed change is
+visible and reviewable, not prevented — it takes effect at once, so change
+them in their own commit, never mid-assessment. If a human
 decides to move on without the evidence, the door is
 `--override-sources "<reason>" --approved-by "<human name>"`. Nothing skips a
 human: the approver must be a person (an agent, bot or CI identity is

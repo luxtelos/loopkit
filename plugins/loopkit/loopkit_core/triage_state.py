@@ -657,28 +657,55 @@ GATE_CONFIG_FILES = (".loopkit/sources.json", ".loopkit/approvers.txt")
 
 
 def uncommitted_config(root: Path, rel: str) -> str:
-    """Empty when `rel` is absent, or tracked and clean. Otherwise why the gate
-    will not trust it. Fails CLOSED: if git cannot answer, the file is not
-    trusted."""
+    """Empty when `rel` is in HEAD and the working tree holds HEAD's bytes, or
+    when it was never committed and is absent. Otherwise why the gate will not
+    trust it. Fails CLOSED: if git cannot answer, the file is not trusted.
+
+    A DELETION is a change too (review of 06ef6b2): when HEAD tracks the file,
+    an unstaged delete or a staged `git rm` is refused exactly like an edit.
+    Treating "deleted in the working tree" as "never had one" let an agent
+    drop the allowlist (or a project's narrower sources.json), get a name
+    approved, and restore the file with no commit ever touching it. The test
+    is HEAD and the bytes on disk, not `git status`: `update-index
+    --skip-worktree` (or `--assume-unchanged`) hides an edit and a delete
+    from status, and the gate must not take the index's word for it."""
     import subprocess
-    if not (root / rel).exists():
-        return ""
     git = ["git", "-C", str(root), "-c", "core.quotepath=off"]
+
+    def ask(*args):
+        return subprocess.run(git + list(args), capture_output=True, text=True, timeout=20)
+
+    present = (root / rel).exists()
+    why = ("The evidence gate trusts it only as committed — who may approve, and what "
+           "counts as a source, change through a commit a reviewer can see.")
     try:
-        tracked = subprocess.run(git + ["ls-files", "--error-unmatch", "--", rel],
-                                 capture_output=True, text=True, timeout=20)
-        if tracked.returncode != 0:
+        in_head = ask("cat-file", "-e", f"HEAD:{rel}").returncode == 0
+        if not present and in_head:
+            return (f"{rel} was DELETED but the deletion is not committed (HEAD still "
+                    f"tracks it). {why} Commit the deletion, or restore it: "
+                    f"git checkout HEAD -- {rel}")
+        if not present:
+            # Never committed and not here: the defaults (sources.json) or the
+            # word tripwire (approvers.txt) apply. A staged add of a file since
+            # removed from the tree is still a change, and is refused.
+            staged = ask("status", "--porcelain", "--", rel)
+            if staged.returncode == 0 and staged.stdout.strip():
+                return (f"{rel} has UNCOMMITTED changes ({staged.stdout.strip()[:40]}). "
+                        f"{why} Commit it, or restore it")
+            return ""
+        if not in_head:
             return (f"{rel} exists but is not committed (or this is not a git checkout). "
-                    f"The evidence gate trusts it only as committed, so a reviewer sees "
-                    f"every change to it: commit it, or remove it to use the defaults")
-        dirty = subprocess.run(git + ["status", "--porcelain", "--", rel],
-                               capture_output=True, text=True, timeout=20)
+                    f"{why} Commit it, or remove it to use the defaults")
+        dirty = ask("status", "--porcelain", "--", rel)
         if dirty.returncode != 0:
             return f"{rel}: git status failed ({dirty.stderr.strip()[:120]}); not trusted"
         if dirty.stdout.strip():
-            return (f"{rel} has UNCOMMITTED changes. The evidence gate trusts it only as "
-                    f"committed — who may approve, and what counts as a source, change "
-                    f"through a commit a reviewer sees. Commit it, or restore it")
+            return f"{rel} has UNCOMMITTED changes. {why} Commit it, or restore it"
+        now, then = ask("hash-object", "--", rel), ask("rev-parse", f"HEAD:{rel}")
+        if now.returncode != 0 or then.returncode != 0 or now.stdout.strip() != then.stdout.strip():
+            return (f"{rel} has UNCOMMITTED changes that git status does not show "
+                    f"(skip-worktree or assume-unchanged?): its bytes differ from HEAD. "
+                    f"{why} Commit it, or restore it")
     except (OSError, subprocess.SubprocessError) as exc:
         return f"{rel}: could not ask git whether it is committed ({exc}); not trusted"
     return ""

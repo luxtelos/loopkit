@@ -470,6 +470,17 @@ git(p, "add", ".loopkit/approvers.txt")
 r = move(p, "spec-draft", "--override-sources", "owner said go", "--approved-by", "Mallory Doe")
 check("E25", "staged but not committed is still refused", r.returncode != 0 and status_of(p) == "new",
       r.stdout + r.stderr)
+# The index is part of "committed" too: stage the new name, then put the tree
+# back to HEAD's bytes. The tree and HEAD agree; the index does not.
+p = with_allowlist()
+with open(p / ".loopkit" / "approvers.txt", "a") as fh:
+    fh.write("Mallory Doe\n")
+git(p, "add", ".loopkit/approvers.txt")
+(p / ".loopkit" / "approvers.txt").write_text("Asha Rao\n")
+r = move(p, "spec-draft", "--override-sources", "owner said go", "--approved-by", "Asha Rao")
+check("E25", "a staged edit is refused even when the tree is put back to HEAD's bytes",
+      r.returncode != 0 and status_of(p) == "new" and "UNCOMMITTED" in (r.stdout + r.stderr),
+      r.stdout + r.stderr)
 p = project(assessment(sources=None))
 (p / ".loopkit").mkdir()
 (p / ".loopkit" / "approvers.txt").write_text("Mallory Doe\n")
@@ -512,6 +523,91 @@ p2 = project(assessment(), sources_json=TEMPLATE.read_text())
 r = move(p2, "spec-draft")
 check("E25", "a whitespace-only uncommitted edit to sources.json is still refused (no diff is 'harmless')",
       r.returncode != 0 and status_of(p2) == "new", r.stdout + r.stderr)
+
+# ---- a DELETION of a committed config file is an uncommitted change (review of 06ef6b2)
+for how in ("unstaged delete", "staged git rm"):
+    p = with_allowlist()
+    if how == "unstaged delete":
+        (p / ".loopkit" / "approvers.txt").unlink()
+    else:
+        git(p, "rm", "-q", ".loopkit/approvers.txt")
+    r = move(p, "spec-draft", "--override-sources", "owner said go", "--approved-by", "Dana Lee")
+    check("E27", f"REFUSED: approvers.txt removed by {how}, not committed — the list does not vanish",
+          r.returncode != 0 and status_of(p) == "new" and "DELETED" in (r.stdout + r.stderr),
+          r.stdout + r.stderr)
+# skip-worktree / assume-unchanged hide a delete AND an edit from `git status`,
+# so the gate compares HEAD with the bytes on disk instead of asking status.
+for flag in ("--skip-worktree", "--assume-unchanged"):
+    p = with_allowlist()
+    git(p, "update-index", flag, ".loopkit/approvers.txt")
+    (p / ".loopkit" / "approvers.txt").unlink()
+    r = move(p, "spec-draft", "--override-sources", "owner said go", "--approved-by", "Dana Lee")
+    check("E27", f"REFUSED: approvers.txt deleted under {flag} (status shows nothing)",
+          r.returncode != 0 and status_of(p) == "new" and "DELETED" in (r.stdout + r.stderr),
+          r.stdout + r.stderr)
+    p = with_allowlist()
+    git(p, "update-index", flag, ".loopkit/approvers.txt")
+    with open(p / ".loopkit" / "approvers.txt", "a") as fh:
+        fh.write("Mallory Doe\n")
+    r = move(p, "spec-draft", "--override-sources", "owner said go", "--approved-by", "Mallory Doe")
+    check("E27", f"REFUSED: a name appended to approvers.txt under {flag} (status shows nothing)",
+          r.returncode != 0 and status_of(p) == "new" and "UNCOMMITTED" in (r.stdout + r.stderr),
+          r.stdout + r.stderr)
+p = with_allowlist()
+git(p, "update-index", "--skip-worktree", ".loopkit/approvers.txt")
+r = move(p, "spec-draft", "--override-sources", "owner said go", "--approved-by", "Asha Rao")
+check("E27", "control: skip-worktree on an UNCHANGED approvers.txt is still honoured (bytes equal HEAD)",
+      r.returncode == 0 and status_of(p) == "spec-draft", r.stdout + r.stderr)
+p = with_allowlist()
+(p / ".loopkit" / "approvers.txt").unlink()
+git(p, "checkout", "HEAD", "--", ".loopkit/approvers.txt")
+r = move(p, "spec-draft", "--override-sources", "owner said go", "--approved-by", "Dana Lee")
+check("E27", "delete-then-restore changes nothing: a name off the committed list is still refused",
+      r.returncode != 0 and status_of(p) == "new", r.stdout + r.stderr)
+r = move(p, "spec-draft", "--override-sources", "owner said go", "--approved-by", "Asha Rao")
+check("E27", "...and a name on it is still honoured", r.returncode == 0 and status_of(p) == "spec-draft",
+      r.stdout + r.stderr)
+NARROW = json.dumps({"classes": {"identity": {"system": "identity provider", "live": True},
+                                  "code": {"system": "code graph and git"},
+                                  "derived": {"system": "app output", "counts": False}}})
+RUNTIME_READ = assessment(sources="""## Sources
+
+| class   | system of record   | evidence |
+|---|---|---|
+| code    | code graph + git   | read: the handler at the deployed commit |
+| runtime | logs and analytics | read: the redirect log lines, dev |
+""")
+for how in ("unstaged delete", "staged git rm"):
+    p = project(RUNTIME_READ, sources_json=NARROW)
+    if how == "unstaged delete":
+        (p / ".loopkit" / "sources.json").unlink()
+    else:
+        git(p, "rm", "-q", ".loopkit/sources.json")
+    r = move(p, "spec-draft")
+    check("E27", f"REFUSED: sources.json removed by {how} does not fall back to the wider defaults",
+          r.returncode != 0 and status_of(p) == "new" and "DELETED" in (r.stdout + r.stderr),
+          r.stdout + r.stderr)
+p = project(RUNTIME_READ, sources_json=NARROW)
+git(p, "update-index", "--skip-worktree", ".loopkit/sources.json")
+(p / ".loopkit" / "sources.json").unlink()
+r = move(p, "spec-draft")
+check("E27", "REFUSED: sources.json deleted under --skip-worktree does not fall back to the defaults",
+      r.returncode != 0 and status_of(p) == "new" and "DELETED" in (r.stdout + r.stderr),
+      r.stdout + r.stderr)
+p = project(RUNTIME_READ, sources_json=NARROW)
+r = move(p, "spec-draft")
+check("E27", "control: the committed narrow sources.json itself refuses the runtime read",
+      r.returncode != 0 and "not configured" in (r.stdout + r.stderr), r.stdout + r.stderr)
+p = project(assessment())
+commit_all(p)
+r = move(p, "spec-draft")
+check("E27", "a git project that never committed either file keeps the defaults (allowed)",
+      r.returncode == 0 and status_of(p) == "spec-draft", r.stdout + r.stderr)
+p = project(assessment(sources=None))
+commit_all(p)
+r = move(p, "spec-draft", "--override-sources", "owner said go", "--approved-by", "Dana Lee")
+check("E27", "approvers.txt stays optional when never committed (word tripwire applies; allowed)",
+      r.returncode == 0 and status_of(p) == "spec-draft", r.stdout + r.stderr)
 
 r = move(project(assessment()), "spec-draft", "--approved-by", "Asha Rao")
 check("E20", "REFUSED: --approved-by without --override-sources (an approval of nothing)",

@@ -135,8 +135,12 @@ How a human approver is told from an agent, in the order they are checked:
    would refuse the human. With none of these set, this rule checks nothing,
    and the record says `run by unset`.
 2. **Allowlist.** If `<project>/.loopkit/approvers.txt` exists, the name must
-   be on it (case-insensitive). It is trusted only as described in §7, which is
-   what makes it the guarantee: adding a name takes a commit a reviewer sees.
+   be on it (case-insensitive). It is trusted only as committed (§7), so a
+   change to who may approve is a commit that can be seen and reviewed. It is
+   **not prevented**: an agent that commits a new name can use it at once, and
+   review of that commit comes after the override has taken effect. The
+   override line in `state/triage.md` names the approver, so the two are seen
+   together.
 3. Without an allowlist, a name is refused when any of its words is a role or
    tool word (`agent`, `bot`, `claude`, `reviewer`, `implementer`, `ci`,
    `runner`, `github`, `noreply`, … — `evidence.AGENT_WORDS`), when it carries
@@ -170,12 +174,24 @@ own override. Two layers stop that (review of `0d7b8a7`):
    naming it where the hook looks.
 2. So the gate does not depend on spotting the write. `triage_state.py`
    trusts each file only when it is **tracked and identical in the working
-   tree, the index and HEAD** (`git ls-files --error-unmatch`, then
-   `git status --porcelain -- <file>` empty). Untracked, modified, staged but
-   uncommitted, or not in a git checkout at all: refused, failing closed. A
-   project without the file uses the built-in defaults. Changing who may
-   approve, or what counts as a source, is therefore always a commit a
-   reviewer sees.
+   tree, the index and HEAD** (`git cat-file -e HEAD:<file>`, then
+   `git status --porcelain -- <file>` empty, then `git hash-object` of the file
+   equal to `HEAD:<file>`). Untracked, modified, staged but uncommitted, or
+   not in a git checkout at all: refused, failing closed.
+   **A deletion is a change too** (review of `06ef6b2`): when HEAD tracks the
+   file, an unstaged delete or a staged `git rm` is refused, so the list cannot
+   vanish for one override and come back with no commit. The last test reads
+   the bytes, not the index: `git update-index --skip-worktree` (or
+   `--assume-unchanged`) hides both an edit and a delete from `git status`,
+   so status alone would trust a file the agent had changed. Only a file never committed and absent falls back to
+   the built-in defaults (sources.json) or the word tripwire (approvers.txt).
+
+   What this buys, plainly: every change to who may approve, or to what counts
+   as a source, is a **commit that can be seen and reviewed** — it is not
+   prevented. A committed change takes effect at once, and review of it is the
+   last defence, landing after any override it enabled. A stronger form would
+   read `approvers.txt` from the merge base with the default branch, so only a
+   human-merged change could alter it; that is not built.
 
 ### 6. Fail closed
 

@@ -54,9 +54,12 @@ contradiction — was never reconciled.
   `protect_governance.py` (Write, Edit, shell redirect), and — because that
   hook is a tool blocklist an interpreter can walk past — `triage_state.py`
   also refuses to trust either file unless it is tracked and identical in the
-  working tree, the index and HEAD. So who may approve, and what counts as a
-  source, change only through a commit a reviewer sees. **Commit
-  `.loopkit/sources.json` after init**, or the gate refuses until you do.
+  working tree, the index and HEAD; a deletion of a committed file, staged
+  or not, counts as an uncommitted change, and the bytes on disk are compared
+  with HEAD so `skip-worktree` / `assume-unchanged` cannot hide an edit. So a change to who may approve, or
+  to what counts as a source, is always a commit that can be seen and
+  reviewed — visible, not prevented. **Commit `.loopkit/sources.json` after
+  init**, or the gate refuses until you do.
 - Placeholder reads (`read: TODO`, `TBD`, `?`, `...`, `<…>`) are refused, and
   `explained:` counts only at the start of its own line under the item.
 - The approver may not equal `LOOPKIT_AGENT`, `GIT_AUTHOR_NAME` or

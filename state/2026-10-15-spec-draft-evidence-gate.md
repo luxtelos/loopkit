@@ -133,7 +133,11 @@ finding *should* have read; any new queue column or status.
 - **E25** IF `.loopkit/sources.json` or `.loopkit/approvers.txt` exists and is
   not tracked and identical in the working tree, the index and HEAD, THEN THE
   recorder SHALL NOT trust it: a gated transition (sources.json) or an
-  override (approvers.txt) SHALL be refused, naming the file. AND
+  override (approvers.txt) SHALL be refused, naming the file. WHEN HEAD
+  tracks either file, a deletion of it — unstaged or a staged `git rm` — SHALL
+  count as an uncommitted change and be refused (review of 06ef6b2), and so
+  SHALL an edit or a deletion that `git status` does not show because the
+  index marks the file skip-worktree or assume-unchanged. AND
   `protect_governance.py` SHALL refuse a Write, Edit or shell redirect to
   either file.
 - **E26** A `read:`, `n/a:`, `explained:` or reason made only of filler words

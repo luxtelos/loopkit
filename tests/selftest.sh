@@ -1264,18 +1264,18 @@ echo "== evidence gate: a cause moves forward only on evidence it wrote down"
 eg="$(python3 "$REPO/tests/pins/evidence-gate.py" 2>&1)"; eg_rc=$?
 printf '%s\n' "$eg" | grep '^  FAIL' || true
 eg_ok="$(printf '%s\n' "$eg" | grep -c '^  ok ' || true)"
-[ "$eg_rc" = 0 ] && [ "$eg_ok" -ge 299 ] \
+[ "$eg_rc" = 0 ] && [ "$eg_ok" -ge 315 ] \
   && ok "one source, one system read twice, derived values, missing or empty sections and unexplained contradictions are refused; two systems with one live, a stated 'Live state: none' with two systems, and a human-approved override pass ($eg_ok cases)" \
-  || fail "evidence gate: rc=$eg_rc, $eg_ok/299 cases ok — $(printf '%s' "$eg" | tail -1)"
+  || fail "evidence gate: rc=$eg_rc, $eg_ok/315 cases ok — $(printf '%s' "$eg" | tail -1)"
 # Each half must be able to fail on its own: one mutation per half, each in a
 # scratch copy, each required to turn its own line red.
 egr="$(bash "$REPO/tests/pins/evidence-gate-prove-red.sh" "$REPO" 2>&1)"
 egr_red="$(printf '%s\n' "$egr" | grep -c '^RED, as required' || true)"
 egr_not="$(printf '%s\n' "$egr" | grep -c 'NOT RED' || true)"
 printf '%s\n' "$egr" | grep 'NOT RED' || true
-[ "$egr_red" = 43 ] && [ "$egr_not" = 0 ] \
-  && ok "all 43 halves of the evidence gate are provably catchable, and the harness left the tracked tree alone" \
-  || fail "evidence gate mutations: $egr_red/43 red, $egr_not not red"
+[ "$egr_red" = 45 ] && [ "$egr_not" = 0 ] \
+  && ok "all 45 halves of the evidence gate are provably catchable, and the harness left the tracked tree alone" \
+  || fail "evidence gate mutations: $egr_red/45 red, $egr_not not red"
 
 
 echo "== the queue never parses as empty when it is not"

@@ -475,11 +475,11 @@ STAGED-COUNTS-AS-COMMITTED
 @@
 plugins/loopkit/loopkit_core/triage_state.py
 @@
-FAIL [E25] staged but not committed is still refused
+FAIL [E25] a staged edit is refused even when the tree is put back to HEAD's bytes
 @@
-        dirty = subprocess.run(git + ["status", "--porcelain", "--", rel],
+        dirty = ask("status", "--porcelain", "--", rel)
 @@
-        dirty = subprocess.run(git + ["diff", "--name-only", "--", rel],
+        dirty = ask("diff", "--name-only", "HEAD", "--", rel)
 @@@@
 GOVERNANCE-APPROVERS-UNPROTECTED
 @@
@@ -500,6 +500,26 @@ FAIL [E25] layer 1: a Write to .loopkit/sources.json
     (re.compile(r"(?:^|/)\.loopkit/sources\.json$"),
 @@
     (re.compile(r"(?:^|/)\.loopkit/sources\.json-never$"),
+@@@@
+NO-HEAD-TRACKED-DELETE-CHECK
+@@
+plugins/loopkit/loopkit_core/triage_state.py
+@@
+FAIL [E27] REFUSED: approvers.txt deleted under --skip-worktree
+@@
+        if not present and in_head:
+@@
+        if False:
+@@@@
+TRUST-STATUS-NOT-BYTES
+@@
+plugins/loopkit/loopkit_core/triage_state.py
+@@
+FAIL [E27] REFUSED: a name appended to approvers.txt under --skip-worktree
+@@
+        if now.returncode != 0 or then.returncode != 0 or now.stdout.strip() != then.stdout.strip():
+@@
+        if False:
 EOF
 
 # Split the data into one directory per mutation: id, file, want, old, new.
