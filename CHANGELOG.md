@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+### Fixed
+
+- **`loop-scan.py` no longer fails silently green.** When GitHub PRs or
+  issues cannot be read (auth or network), the report's FIRST line now says
+  `SCAN FAILED TO READ: …`, the trailer says `SCAN: INCOMPLETE` instead of
+  `SCAN: done`, and the exit code is 2 instead of 0. Found by a downstream
+  7-day retrospective: tick logs recorded `[scan exit 0] … PRS: could not
+  read` at least seven times in one day, and each was read as "no change".
+  A checker that cannot read its source must fail, not report quietly.
+  End-to-end pin in `test_loop_scan.py` (stub `gh` that exits 1).
+
 ### Fixed (tests only — #66, after #62; nothing under `plugins/loopkit/` changes)
 
 - **`tests/selftest.sh` is green again after #62.** #62 made the stop gate
