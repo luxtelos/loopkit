@@ -76,6 +76,19 @@ If you cannot establish a baseline, that is itself the finding. Say so and stop;
 do not proceed to a spec. `references/measurement.md` has the recipes — which
 gates lie and how to make them honest.
 
+**When the finding is capacity-shaped, the baseline includes the arithmetic.**
+"It is slow", "will it hold at 10x", and every proposal that adds a box (a
+cache, a queue, a replica, a shard, a service) get the counting pass in
+`references/nfr-rubric.md`: required rate, peak, and headroom per box on the
+hot path, computed by a script you write and run — never in your head — with
+every number carrying a formula, a unit and a source. The rubric's test is
+blunt: **no new box without a number that says the old box is too small.** A
+box proposal that arrives without that number is not `code`; it is `decision`
+(someone wants a box) or `measurement` (nobody knows the load), and the
+escalation carries the rubric's three questions with whatever numbers exist.
+A load question nobody can answer is an UNKNOWN written down, never a guess
+built on.
+
 ### A2. Classify before proposing a fix
 
 Match the observed behaviour to `references/failure-table.md`. It maps common
@@ -254,6 +267,10 @@ agent implements and a third judges.
   regression later.
 - Mode B counts only auto-loaded files against the ceiling; the contracts and
   constitution are pointer-only and do not count.
+- A number without a formula, a unit and a source is not a number; arithmetic
+  runs in a committed script, never in the model's head. And no new box
+  without a number that says the old box is too small — a box proposal with
+  no number is a `decision`, not `code`.
 
 ## Reference files
 
@@ -263,3 +280,7 @@ agent implements and a third judges.
   signal. Read it during A1 whenever the evidence is a passing check.
 - `references/instruction-audit.md` — the Mode B loop in full, with the
   anti-patterns worth deleting on sight.
+- `references/nfr-rubric.md` — the counting pass for capacity-shaped findings:
+  the nine NFR questions that each force a box, the eight estimation formulas
+  (run in code), sanity anchors, and the no-new-box test. Read it during A1
+  whenever the finding smells of load, latency or new infrastructure.

@@ -2,6 +2,52 @@
 
 ## Unreleased
 
+### Added
+
+- **Correctness and capacity principles now land at the stage where their
+  question is live, with one deterministic gate.** The failure class: a spec
+  that lists features but never states the facts (what must always be true,
+  what must never happen), a capacity claim with no arithmetic behind it, and
+  an infra box nobody's number forced — each caught, if at all, by a reviewer
+  meeting it as a production bug. Four placements:
+  - **spec stage** — `spec-writer` gains a truths-before-criteria pass
+    (requirements as facts; lifecycle before schema; impossible states;
+    a transition template that turns into EARS lines mechanically) and a
+    required `## Invariants` catalog (`ID | statement | kind | enforced by |
+    verified by`; kinds value/entity/aggregate/cross-aggregate/safety/
+    liveness). A `safety`/`liveness` row routes to `run-state-model` the same
+    as the two-writers shape. Method in
+    `skills/spec-writer/references/correctness.md`.
+  - **assess stage** — `loop-assess` gains the counting pass for
+    capacity-shaped findings: nine NFR questions that each force a design
+    consequence, eight estimation formulas run in a committed script (never
+    in the model's head), sanity anchors, and the no-new-box test ("no new
+    box without a number that says the old box is too small"); a box proposal
+    with no number classifies as `decision`, not `code`. Rubric in
+    `skills/loop-assess/references/nfr-rubric.md`.
+  - **review stage** — `acceptance-review` (and the reviewer agent) grade the
+    spec's invariant catalog row by row (a TBD row is `unverifiable` →
+    BLOCKED), and every blocking claim must survive the verifier's four
+    checks: evidence exists (open the cited line), math holds (re-run in
+    code, units cancel), no missed mitigation, severity fair.
+  - **standalone** — a new `nfr-capacity-review` skill: read-only fitness
+    review (recon maps → nine NFR grades → estimation in code → sanity check
+    → adversarial verification → computed gates G1–G9 → FIT / FIT WITH RISKS
+    / UNFIT), findings handed back to the loop through `loop-assess`.
+
+  The deterministic piece is `hooks/require_spec_invariants.py` (PreToolUse on
+  Write|Edit|MultiEdit): a NEW `specs/*.md` must carry an `## Invariants`
+  heading or an explicit `Invariants: none — <why>` line. It fires at creation
+  only — amendments are never gated — and GOVERNANCE_EDIT_OK does NOT bypass
+  it, deliberately: every legitimate spec write sets that variable, so
+  honouring it would make the gate fire never. Passive until
+  `.loopkit/spec-sections.txt` exists (laid down by `/loopkit:init`; extra
+  required-content regexes go in that file); kill switch `spec-invariants` in
+  `.loopkit/block-disabled.txt`; Bash writes to `specs/` stay
+  `protect_governance`'s door. 25 cases in
+  `hooks/test_require_spec_invariants.py`, including the control that a
+  compliant spec passes and that a bad regex in config never blocks.
+
 ### Fixed
 
 - **A citation pin bound a SET of lines, not the line it named.** Pass 2 of

@@ -40,6 +40,44 @@ State the verdict, then the counts — `PASS 7/7`, `BLOCKED 6 passed, 1
 unverifiable (needs sandbox credentials)` — so a reader can see the shape
 without re-reading every line.
 
+## The spec's invariant catalog is criteria too
+
+When the spec carries an `## Invariants` table (ID | statement | kind |
+enforced by | verified by), grade every row the same way as an EARS line:
+
+- **enforced by** must name a mechanism that exists in THIS diff or already in
+  the tree — a constraint, a constructor, a type, a hook — and you open it.
+  "Code review" and "convention" are nobody.
+- **verified by** must name something that RAN, and you run it.
+- A row still `TBD`, or whose mechanism you cannot find, is `unverifiable` —
+  the BLOCKED arithmetic above applies to it exactly as to a criterion.
+- A `safety` or `liveness` row should cite a `run-state-model` trace; a bare
+  claim that "the ordering is fine" is the two-writers bug wearing a verdict.
+
+## The verifier's four checks
+
+Before any claim of yours blocks or passes work — a failed criterion, a
+capacity concern, a severity call — run it through four checks, in order. They
+exist because a reviewer's confident wrong claim costs more than a missed one:
+it gets acted on.
+
+1. **Evidence exists.** Open every file:line, metrics row or output you cite.
+   The line must say what your claim says. A citation from memory is a guess
+   with a filename.
+2. **Math holds.** Re-run every calculation in code — a few lines of Python
+   beside the review, never arithmetic in your head — and check the units
+   cancel. A number in your verdict carries its formula, unit and source, the
+   same bar `loop-assess` sets for assessments.
+3. **No missed mitigation.** Hunt for the cache, retry budget, constraint,
+   or config that already defuses the finding. "Checked, not found" is part
+   of the finding; silence is not.
+4. **Severity is fair.** The impact must be real at today's load and the
+   spec's stated horizon, not only in a theory with no number attached.
+
+A claim that fails a check is downgraded or dropped, and saying so is part of
+the review — a rejected finding recorded is one the next reviewer does not
+re-derive.
+
 ## Common Patterns
 
 ### Authentication
@@ -80,7 +118,11 @@ positions swapped (TIE on disagreement), the judge never the generator.
   BLOCKED, and rounding it up is the whole failure class this skill exists
   for.
 - A number without its environment is not a finding. Name the machine, the
-  schema, and prove counts with `count(*)`, never an estimate.
+  schema, and prove counts with `count(*)`, never an estimate. The same bar
+  the other way: a number YOU assert carries formula, unit and source, with
+  the arithmetic re-run in code, never in your head.
+- An invariant row whose `verified by` never ran is `unverifiable`, not
+  passed — TBD survives spec-writing, never acceptance.
 - Form the per-criterion verdict from the diff and the criteria BEFORE reading
   the implementer's summary; the order is the review.
 - Run on THIS TURN's changes only — the files `hooks/stop_review.py` listed

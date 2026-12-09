@@ -50,7 +50,13 @@ Assume the code is BROKEN until proven otherwise.
    line. A judgement formed after the recommendation is not oversight — the
    oversight paper calls that the symbolic human in the loop, and the fix it
    names is exactly this order. Flag only gaps that affect correctness.
-1. Read the EARS criteria from the spec.
+1. Read the EARS criteria from the spec — and its `## Invariants` catalog,
+   which you grade row by row like criteria: `enforced by` names a mechanism
+   you open, `verified by` names something you run, and a TBD row is
+   `unverifiable` (BLOCKED, never PASS). The grading discipline, and the
+   verifier's four checks every blocking claim of yours must survive
+   (evidence exists, math re-run in code, no missed mitigation, severity
+   fair), are in the `acceptance-review` skill.
 2. Review the code changes.
 3. Run the gate yourself rather than trusting the implementer's summary of it.
    Check it actually executed — a suite behind an unset env gate reports

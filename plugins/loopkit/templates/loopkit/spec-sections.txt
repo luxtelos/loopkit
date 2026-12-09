@@ -1,0 +1,13 @@
+# spec-sections.txt — opt-in for require_spec_invariants.py.
+#
+# While this file exists, a NEW file matching specs/*.md must carry an
+# `## Invariants` section (the catalog: ID | statement | kind | enforced by |
+# verified by) or an explicit `Invariants: none — <why>` line. Amendments to
+# existing specs are never gated.
+#
+# Extra REQUIRED-content regexes go below, one per line; each must match a new
+# spec's full content. Example — require a Rollback section too:
+#   (?im)^##\s*Rollback\b
+#
+# Kill switch: add `spec-invariants` to .loopkit/block-disabled.txt.
+# Delete this file to make the gate passive.

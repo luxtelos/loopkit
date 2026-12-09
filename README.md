@@ -153,7 +153,8 @@ plugins/loopkit/
   scripts/check-tools.py           no row no server, absolute paths, secret-looking literals, server count
   scripts/check-duplicate-hooks.py project hooks that duplicate plugin hooks (both fire)
   skills/                          loop-tick, loop-scan, loop-assess (+references), morning-triage, memory (+protocol),
-                                   spec-writer, acceptance-review (+judge), pr-review, run-state-model (+driver, installer, fixtures)
+                                   spec-writer (+correctness), acceptance-review (+judge), pr-review, nfr-capacity-review (+pipeline),
+                                   run-state-model (+driver, installer, fixtures)
   agents/                          planner, implementer, reviewer
   commands/                        init, tick, scan, watch, doctor
   templates/                       what init copies: constitution, contracts, mutation policy, queue, baseline, inbox, CLAUDE.md block, .loopkit/

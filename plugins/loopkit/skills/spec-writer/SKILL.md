@@ -18,11 +18,31 @@ Prevents intent drift by making acceptance testable from day one.
 2. Ask: What is the user outcome? (one sentence)
 3. Ask: What is in scope? What is out of scope?
 4. Ask: What are the constraints (perf, security, stack)?
-5. Draft EARS acceptance criteria (each line is testable in <5 min).
+5. Extract the domain truths before drafting a single criterion. Requirements
+   are facts, not features: what must always be true, what must never happen,
+   what changes and what causes the change. When the finding touches state,
+   money, or anything two actors can reach at once, read
+   `references/correctness.md` and work its order — TRUTH → STATES →
+   TRANSITIONS → TYPES → PROOFS — including the lifecycle-before-schema and
+   impossible-states questions and the transition template. Each filled
+   transition template becomes EARS lines almost mechanically, which is the
+   point: criteria derived from transitions cover the refusals that criteria
+   derived from the happy path never name.
+6. Write the `## Invariants` section: the catalog table
+   `ID | statement | kind | enforced by | verified by`, kinds and costs per
+   `references/correctness.md`. TBD is allowed in the last two columns at spec
+   time; the reviewer grades every row at acceptance and a TBD row is
+   `unverifiable`. A spec with genuinely nothing to keep true says
+   `Invariants: none — <why>` instead. A new spec with neither is refused by
+   `hooks/require_spec_invariants.py` once `.loopkit/spec-sections.txt` exists
+   — the gate fires at creation, the one moment the catalog is cheap.
+   A `safety` or `liveness` row routes the design to `loopkit:run-state-model`
+   before the spec is finished, same as the two-writers shape below.
+7. Draft EARS acceptance criteria (each line is testable in <5 min).
    - `WHEN <trigger>, the system SHALL <response>`
    - `IF <condition>, THEN the system SHALL <action>`
    - `WHILE <state>, the system SHALL <action>`
-6. Validate: can each EARS line be verified without human judgment? Do this as a
+8. Validate: can each EARS line be verified without human judgment? Do this as a
    **separate pass with the draft in front of you**, not while writing — read
    each line back and name the command that would check it. If you cannot name
    one, the line is prose wearing an EARS costume.
@@ -31,7 +51,7 @@ Prevents intent drift by making acceptance testable from day one.
    filter rather than the verification. The reviewer re-checks with
    `acceptance-review`, and that separation is the real guarantee.
 
-7. Output: path to `specs/<slug>.md`, where the contract is:
+9. Output: path to `specs/<slug>.md`, where the contract is:
    - **Slug** — lowercase, hyphenated, derived from the outcome not the ticket:
      `firm-wide-client-deletion`, not `fix-1453`. Ticket numbers move between
      issues; outcomes do not, and a reader should know what a spec is for
@@ -84,8 +104,10 @@ Each line = one test case.
   "not applicable here" counts as covering it — silence does not.
 
 - Skip the model when the design has two writers, a retry, or a guard followed
-  by a write. That shape is what `loopkit:run-state-model` exists for; the trace
-  it produces is evidence you hand this skill, and the criteria cite it.
+  by a write — or when the invariant catalog carries a `safety` or `liveness`
+  row, which is the same shape stated as a property. That is what
+  `loopkit:run-state-model` exists for; the trace it produces is evidence you
+  hand this skill, and the criteria cite it.
 
 ## Gotchas
 
@@ -98,3 +120,12 @@ Each line = one test case.
 - Slugs come from the outcome, not the ticket number; tickets move.
 - Every EARS line must name the command that would check it. If you cannot,
   it is prose wearing an EARS costume.
+- The invariant catalog's last two columns are where it dies. "Enforced by:
+  code review" is nobody — name a constraint, a constructor, a test, a hook.
+  TBD survives spec-writing but not acceptance: a TBD row is `unverifiable`
+  there, and the verdict is BLOCKED.
+- Independent booleans for dependent facts is the commonest impossible-states
+  bug. If the spec proposes a schema, enumerate the legal states as ONE
+  enumeration and check the representation cannot express the others.
+- A command arriving in a state the transition template does not list is a
+  refusal in the spec, not an error path invented at implementation time.
