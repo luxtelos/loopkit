@@ -2,6 +2,40 @@
 
 ## Unreleased
 
+### Added
+
+- **Seven rule gates: prose rules that a model skipped are now hooks.** On
+  18 Dec 2026 an adopting project's loop skipped a CLAUDE.md rule ("query the
+  library docs before deriving an implementation") that it had read. Owner:
+  "Rules should never be skipped." A rule in CLAUDE.md is context the model
+  weighs; a PreToolUse hook is not. Each gate below fails open on its own
+  error and carries a pin file with controls that unlock it.
+  - `memory_first.py` — reading or searching code waits until the graph and
+    the episodic memory named in `.loopkit/memory.json` were both queried this
+    session (default window 45 min). Name-only listings (`git diff
+    --name-only`, `git ls-files`) stay free so the Stop verifier can start.
+    Opt-in: `.loopkit/memory-first.txt`.
+  - `library_first.py` — writing app code waits for a library-docs lookup
+    (Context7 `query-docs` under any server name, plus `docs-tool:` regexes);
+    an implementer dispatch must carry `Library check: <searched> → <result>`.
+    A Bash token holding `$` is never judged as a code path. Opt-in:
+    `.loopkit/library-first.txt` (`code-dirs:`, `docs-tool:`, `window-hours:`).
+  - `pr_body_sections_gate.py` — `gh pr create/edit` and the MCP PR tools need
+    every regex in `.loopkit/pr-body-sections.txt` (e.g. a `## Tickets`
+    section). A body built at run time is not judged. Passive without the file.
+  - `issue_close_evidence_gate.py` — closing an issue as completed needs a
+    commit SHA plus "ancestor" proof in the close comment, or an evidence
+    comment earlier in the session. Not-planned and duplicate closes pass.
+  - `push_batch_gate.py` (Pre + Post) — one push per branch per window; a
+    failed or up-to-date push is never counted. Opt-in:
+    `.loopkit/push-batch-minutes`.
+  - `secret_value_gate.py` — token-shaped values (GitHub, Stripe, Slack, AWS,
+    Anthropic, OpenAI, PEM keys) in file writes, Bash and MCP input, and
+    `echo`/`printf`/`printenv` of a secret-named variable. Always on.
+  - `worktree_path_gate.py` — `git worktree add` takes an absolute path, and
+    one inside `.loopkit/worktree-root` when that file is set (resolved against
+    the real working tree, which matters inside a git submodule). Always on.
+
 ### Fixed
 
 - **A citation pin bound a SET of lines, not the line it named.** Pass 2 of
