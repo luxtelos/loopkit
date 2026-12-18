@@ -1,5 +1,5 @@
 {
-  "$comment": "LoopKit hook wiring. Every command hook is fail-open except the ones meant to block: require_contracts (gate), block_dangerous (on Bash AND on MCP tools: it reads the command an MCP tool would run, so a shell line typed through a terminal-style MCP tool meets the same rules), block_mcp_merge_approve (merge-, auto-merge- and approve-shaped MCP tool names and parameters, on the code-review surface, refused unless the exact name is pinned safe), require_commit_lock, protect_governance, protect_tests, require_recall (gate), require_ask_context (the ask gate, on Stop and on chat-post MCP tools; passive until .loopkit/ask-rules.txt exists), require_cause_proof (a named cause carries Proof: or Guess:; passive until .loopkit/cause-words.txt exists), no_repeat_tail (an open question is asked once per silence; same opt-in as the ask gate), and the Stop gate and stop review (stop_gate.sh runs the tests; stop_review.py runs the model judge itself and blocks at most once per chain, see its header). Exit 2 blocks; anything else allows. count_approvals never decides a permission \u2014 exit 0 with no output is the normal prompt. offload_rewrite returns updatedInput for a Bash command matching .loopkit/offload-patterns.txt; it never decides a permission and is passive without that file.",
+  "$comment": "LoopKit hook wiring. Every command hook is fail-open except the ones meant to block: require_contracts (gate), block_dangerous (on Bash AND on MCP tools: it reads the command an MCP tool would run, so a shell line typed through a terminal-style MCP tool meets the same rules), block_mcp_merge_approve (merge-, auto-merge- and approve-shaped MCP tool names and parameters, on the code-review surface, refused unless the exact name is pinned safe), require_commit_lock, protect_governance, protect_tests, require_recall (gate), require_ask_context (the ask gate, on Stop and on chat-post MCP tools; passive until .loopkit/ask-rules.txt exists), require_cause_proof (a named cause carries Proof: or Guess:; passive until .loopkit/cause-words.txt exists), no_repeat_tail (an open question is asked once per silence; same opt-in as the ask gate), and the Stop gate and stop review (stop_gate.sh runs the tests; stop_review.py runs the model judge itself and blocks at most once per chain, see its header). Exit 2 blocks; anything else allows. count_approvals never decides a permission — exit 0 with no output is the normal prompt. offload_rewrite returns updatedInput for a Bash command matching .loopkit/offload-patterns.txt; it never decides a permission and is passive without that file. Rule gates (18 Dec 2026, \"rules should never be skipped\"), all fail-open on their own errors: memory_first (code reads wait for a graph + memory recall; passive until .loopkit/memory.json AND .loopkit/memory-first.txt), library_first (app-code writes wait for a library-docs lookup, implementer briefs carry a Library check line; passive until .loopkit/library-first.txt), pr_body_sections_gate (PR bodies carry the sections in .loopkit/pr-body-sections.txt; passive without it), issue_close_evidence_gate (closing an issue as completed cites a commit and its ancestry proof; always on), push_batch_gate (Pre + Post: one push per branch per window; passive until .loopkit/push-batch-minutes), secret_value_gate (token-shaped values and echoes of secret variables; always on), worktree_path_gate (git worktree add takes an absolute path, inside .loopkit/worktree-root when set; always on).",
   "hooks": {
     "SessionStart": [
       {
@@ -120,6 +120,76 @@
             "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/require_cause_proof.py\" tool"
           }
         ]
+      },
+      {
+        "matcher": "Read|Grep|Glob|Bash|mcp__.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/memory_first.py\"",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "Agent|Task|Edit|Write|MultiEdit|NotebookEdit|Bash|mcp__.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/library_first.py\"",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "Bash|mcp__.*pull_request",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/pr_body_sections_gate.py\"",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "Bash|mcp__.*issue_write|mcp__.*update_issue|mcp__.*add_issue_comment",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/issue_close_evidence_gate.py\"",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/push_batch_gate.py\"",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "Write|Edit|MultiEdit|NotebookEdit|Bash|mcp__.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/secret_value_gate.py\"",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/worktree_path_gate.py\"",
+            "timeout": 10
+          }
+        ]
       }
     ],
     "PermissionRequest": [
@@ -167,6 +237,16 @@
           {
             "type": "command",
             "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/offload_nudge.py\""
+          }
+        ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/push_batch_gate.py\"",
+            "timeout": 10
           }
         ]
       }

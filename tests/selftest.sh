@@ -152,7 +152,7 @@ done
 node --check "$P/skills/run-state-model/driver.mjs" && ok "node --check driver.mjs" || fail "driver.mjs syntax"
 
 echo "== hook tests"
-for t in test_block_dangerous test_block_dangerous_mcp test_block_mcp_merge_approve test_mcp_guard_mutants test_loop_doctrine test_protect_governance test_require_commit_lock test_require_recall test_require_ask_context test_require_cause_proof test_no_repeat_tail; do
+for t in test_block_dangerous test_block_dangerous_mcp test_block_mcp_merge_approve test_mcp_guard_mutants test_loop_doctrine test_protect_governance test_require_commit_lock test_require_recall test_require_ask_context test_require_cause_proof test_no_repeat_tail test_memory_first test_library_first test_pr_body_sections_gate test_issue_close_evidence_gate test_push_batch_gate test_secret_value_gate test_worktree_path_gate; do
   expect_rc 0 "$t" python3 "$P/hooks/$t.py"
 done
 
