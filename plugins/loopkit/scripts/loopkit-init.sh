@@ -72,6 +72,7 @@ put loopkit/citations.json     .loopkit/citations.json
 put loopkit/block-patterns.txt .loopkit/block-patterns.txt
 put loopkit/ask-rules.txt .loopkit/ask-rules.txt
 put loopkit/cause-words.txt .loopkit/cause-words.txt
+put loopkit/spec-sections.txt .loopkit/spec-sections.txt
 put loopkit/block-disabled.txt .loopkit/block-disabled.txt
 put loopkit/protected.txt      .loopkit/protected.txt
 put loopkit/test-globs.txt     .loopkit/test-globs.txt
