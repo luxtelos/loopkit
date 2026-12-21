@@ -45,6 +45,7 @@ from __future__ import annotations
 
 import json
 import os
+import posixpath
 import re
 import sys
 from pathlib import Path
@@ -94,7 +95,12 @@ def creates_new_spec(tool: str, ti: dict) -> str:
     if tool not in EDIT_TOOLS:
         return ""
     path = str(ti.get("file_path") or "")
-    if not SPEC_PATH.search(path.replace(os.sep, "/")):
+    # Normalize BEFORE matching: `specs/./evil.md` and `specs//evil.md` name
+    # the same new spec and walked straight past the un-normalized regex —
+    # found live in review of this very commit. normpath also collapses
+    # `specs/../specs/x.md` to `specs/x.md` (still gated) and leaves
+    # `specs/sub/deep.md` excluded (flat specs/ contract).
+    if not SPEC_PATH.search(posixpath.normpath(path.replace(os.sep, "/"))):
         return ""
     try:
         if Path(path).exists():
